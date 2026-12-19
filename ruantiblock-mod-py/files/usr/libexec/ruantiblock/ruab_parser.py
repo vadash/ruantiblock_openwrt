@@ -274,7 +274,7 @@ class BlackListParser(Config):
         }
         ### Proxies (ex.: self.proxies = {"http": "http://192.168.0.1:8080", "https": "http://192.168.0.1:8080"})
         self.proxies = None
-        self.connect_timeout = None
+        self.connect_timeout = 15
         self.data_chunk = 2048
         self.url = ["http://127.0.0.1"]
         self.records_separator = "\n"

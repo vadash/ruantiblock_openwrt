@@ -278,7 +278,7 @@ save_cache() {
 }
 
 restore_cache() {
-    local _directory _fingerprint _key _source _target _backup _suffix=".rollback.$$"
+    local _directory _fingerprint _key _source _target _staged_path _backup _suffix=".rollback.$$"
     local _return_code=0 _staged=0 _rollback_code=0
     [ -e "$CACHE_FILE" ] || return 1
     _fingerprint=$(input_fingerprint) || {
@@ -292,10 +292,13 @@ restore_cache() {
     validate_archive "$CACHE_FILE" "$_directory" "$_fingerprint"
     _return_code=$?
     if [ $_return_code -eq 0 ]; then
+        mkdir -p "$DATA_DIR" || _return_code=4
+    fi
+    if [ $_return_code -eq 0 ]; then
         for _key in $PAYLOAD_KEYS
         do
             _target=$(payload_path "$_key")
-            _backup="${_target}${_suffix}"
+            _backup="${DATA_DIR}/${_key}${_suffix}"
             mkdir -p "$(dirname "$_target")" || _return_code=4
             if [ -e "$_target" ] && ! cp -p "$_target" "$_backup"; then
                 _return_code=4
@@ -307,8 +310,8 @@ restore_cache() {
         for _key in $PAYLOAD_KEYS
         do
             _source="$_directory/$(payload_member "$_key")"
-            _target=$(payload_path "$_key")
-            cp "$_source" "${_target}.tmp" || _return_code=4
+            _staged_path="${DATA_DIR}/${_key}.tmp"
+            cp "$_source" "$_staged_path" || _return_code=4
             [ $_return_code -eq 0 ] || break
         done
     fi
@@ -317,7 +320,8 @@ restore_cache() {
         for _key in $PAYLOAD_KEYS
         do
             _target=$(payload_path "$_key")
-            mv -f "${_target}.tmp" "$_target" || _return_code=4
+            _staged_path="${DATA_DIR}/${_key}.tmp"
+            mv -f "$_staged_path" "$_target" || _return_code=4
         done
     fi
     if [ $_return_code -ne 0 ]; then
@@ -325,7 +329,7 @@ restore_cache() {
             for _key in $PAYLOAD_KEYS
             do
                 _target=$(payload_path "$_key")
-                _backup="${_target}${_suffix}"
+                _backup="${DATA_DIR}/${_key}${_suffix}"
                 if [ -e "$_backup" ]; then
                     mv -f "$_backup" "$_target" || _rollback_code=1
                 else
@@ -335,16 +339,14 @@ restore_cache() {
         fi
         for _key in $PAYLOAD_KEYS
         do
-            _target=$(payload_path "$_key")
-            rm -f "${_target}.tmp"
-            [ $_rollback_code -eq 0 ] && rm -f "${_target}${_suffix}"
+            rm -f "${DATA_DIR}/${_key}.tmp"
+            [ $_rollback_code -eq 0 ] && rm -f "${DATA_DIR}/${_key}${_suffix}"
         done
         warn "cannot restore runtime lists"
     else
         for _key in $PAYLOAD_KEYS
         do
-            _target=$(payload_path "$_key")
-            rm -f "${_target}${_suffix}"
+            rm -f "${DATA_DIR}/${_key}${_suffix}"
         done
     fi
     rm -rf "$_directory"

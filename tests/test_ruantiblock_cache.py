@@ -514,7 +514,66 @@ VPN_ROUTE_CHECK=0
         self.assertEqual(self.logged_events("notice"), [])
         self.assertEqual(self.logged_events("warning"), [])
 
+    def test_update_preserves_dnsmasq_set_and_stages_dnsmasq_outside_confdir(self):
+        (self.root / "tmp/nft_running").write_text("")
+        # Verify parser sees DNSMASQ_DATA_FILE inside DATA_DIR, not DNSMASQ_CONFDIR
+        parser = self.root / "usr/libexec/ruantiblock/parser"
+        parser.write_text(
+            parser.read_text()
+            + 'printf "dnsmasq_stage=%s\\n" "$DNSMASQ_DATA_FILE" >> "$RUAB_ROOT/tmp/parser.log"\n'
+        )
+        parser.chmod(0o755)
 
+        updated = self.run_cli("update")
+
+        self.assertEqual(updated.returncode, 0, updated.stderr)
+        for set_name in ("c", "i", "d", "onion"):
+            self.assertNotIn(f"flush set ip r {set_name}", self.log("nft.log"))
+        self.assertIn(f"dnsmasq_stage={self.shell_root}/var/ruantiblock/02-ruantiblock.dnsmasq.tmp", self.log("parser.log"))
+        self.assertEqual(
+            sorted(p.name for p in (self.root / "var/dnsmasq.d").iterdir()),
+            [
+                "00-ruantiblock_bypass.dnsmasq",
+                "01-ruantiblock_user_instances.dnsmasq",
+                "02-ruantiblock.dnsmasq",
+            ],
+        )
+
+    def test_init_start_restarts_dnsmasq_before_background_update_and_keeps_cur_confdir(self):
+        init_script = ROOT / "ruantiblock/files/etc/init.d/ruantiblock"
+        probe = self.root / "tmp/init_probe.sh"
+        probe.write_text(
+            f'''#!/bin/sh
+set -eu
+VAR_DIR="{self.shell_root}/tmp"
+UBUS_ATTEMPTS=1
+APP_NAME="ruantiblock"
+APP_EXEC="{self.shell_root}/tmp/mock_ruab"
+mkdir -p "{self.shell_root}/tmp/dnsmasq.d"
+ubus() {{
+    printf '{{"dnsmasq":{{"instances":{{"cfg01":{{"mount":{{"/tmp/dnsmasq.cfg01.d":"0"}}}},"cfg02":{{"mount":{{"/tmp/dnsmasq.cfg02.d":"0"}}}}}}}}}}\\n'
+}}
+jsonfilter() {{
+    printf "VAR='/tmp/dnsmasq.cfg01.d'; VAR='/tmp/dnsmasq.cfg02.d';"
+}}
+eval "$(awk '/^get_dnsmasq_confdir\\(\\)/,/^\\}}/' "{init_script.as_posix()}")"
+dir=$(get_dnsmasq_confdir "/tmp/dnsmasq.cfg02.d")
+printf '%s\\n' "$dir"
+''',
+            newline="\n",
+        )
+        probe.chmod(0o755)
+        result = subprocess.run([SHELL, str(probe)], env=self.environment, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "/tmp/dnsmasq.cfg02.d")
+
+        # Verify init.d start always calls dnsmasq restart even when update_at_startup=1
+        start_body = init_script.read_text()
+        self.assertIn("_start_rc=$?", start_body)
+        self.assertLess(
+            start_body.index("/etc/init.d/dnsmasq restart"),
+            start_body.index("$APP_EXEC update"),
+        )
 
 
 if __name__ == "__main__":

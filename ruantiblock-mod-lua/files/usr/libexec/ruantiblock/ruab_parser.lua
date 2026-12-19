@@ -103,13 +103,13 @@ local Config = Class(nil, {
     ICONV_TYPE = "standalone",
     -- standalone iconv
     ICONV_CMD = "iconv",
-    WGET_CMD = "wget --no-check-certificate -q -O -",
+    WGET_CMD = "wget --no-check-certificate -q -T 15 -O -",
     encoding = "UTF-8",
     site_encoding = "",
     http_send_headers = {
         ["User-Agent"] = "Mozilla/5.0 (X11; Linux x86_64; rv:144.0) Gecko/20100101 Firefox/144.0",
     },
-    connect_timeout = nil,
+    connect_timeout = 15,
 })
 Config.wget_user_agent = (Config.http_send_headers["User-Agent"]) and ' -U "' .. Config.http_send_headers["User-Agent"] .. '"' or ''
 

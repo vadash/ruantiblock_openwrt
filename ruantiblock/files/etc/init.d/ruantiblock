@@ -10,39 +10,46 @@ UBUS_ATTEMPTS=10
 
 get_dnsmasq_confdir() {
 	local _current_dir="$1" _i=0 _first_instance_dir
+	while [ $_i -lt $UBUS_ATTEMPTS ]
+	do
+		_first_instance_dir=$(ubus call service list '{"name":"dnsmasq"}' 2>/dev/null | jsonfilter -e "VAR=$.dnsmasq.instances.*.mount" | awk -v CUR_DIR="$_current_dir" '
+			BEGIN {
+				RS = " ";
+				first = "";
+			}
+			{
+				sub("VAR=", "", $0);
+				gsub(/[\047,\073,\\]/, "", $0);
+				if($0 ~ /^\/tmp\/dnsmasq\./ && !($0 in seen)) {
+					seen[$0] = 1;
+					if(first == "") {
+						first = $0;
+					}
+				};
+			}
+			END {
+				if(CUR_DIR != "" && (CUR_DIR in seen)) {
+					print CUR_DIR;
+				} else if(first != "") {
+					print first;
+				}
+			}')
+		if [ -n "$_first_instance_dir" ]; then
+			printf '%s' "$_first_instance_dir"
+			return 0
+		fi
+		_i=$(($_i + 1))
+		sleep 1
+	done
 	if [ -d "${VAR_DIR}/dnsmasq.d" ]; then
-		printf "${VAR_DIR}/dnsmasq.d"
+		printf '%s' "${VAR_DIR}/dnsmasq.d"
 		return 0
-	else
-		while [ $_i -lt $UBUS_ATTEMPTS ]
-		do
-			_first_instance_dir=$(ubus call service list | jsonfilter -e "VAR=$.dnsmasq.instances.*.mount" | awk -v CUR_DIR="$_current_dir" '
-				BEGIN {
-					RS = " ";
-				}
-				{
-					sub("VAR=", "", $0);
-					gsub(/[\047,\073,\\]/, "", $0);
-					if($0 ~ /^\/tmp\/dnsmasq\./ && !($0 in a)) {
-						a[length(a)] = $0;
-					};
-				}
-				END {
-					print (CUR_DIR in a) ? CUR_DIR : a[0];
-				}')
-			if [ -n "$_first_instance_dir" ]; then
-				printf "$_first_instance_dir"
-				return 0
-			fi
-			_i=$(($_i + 1))
-			sleep 1
-		done
 	fi
 	return 1
 }
 
 start() {
-	local _update_at_startup _dnsmasq_confdir_cur _dnsmasq_confdir
+	local _update_at_startup _dnsmasq_confdir_cur _dnsmasq_confdir _start_rc
 	config_load $APP_NAME
 	config_get _update_at_startup config update_at_startup
 	config_get _dnsmasq_confdir_cur config dnsmasq_confdir ""
@@ -56,10 +63,10 @@ start() {
 		exit 1
 	fi
 	$APP_EXEC start
-	if [ $? -eq 0 -a "$_update_at_startup" = "1" ]; then
+	_start_rc=$?
+	/etc/init.d/dnsmasq restart
+	if [ $_start_rc -eq 0 -a "$_update_at_startup" = "1" ]; then
 		$APP_EXEC update > /dev/null &
-	else
-		/etc/init.d/dnsmasq restart
 	fi
 }
 

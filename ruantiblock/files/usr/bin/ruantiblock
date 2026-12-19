@@ -248,7 +248,7 @@ if [ $? -ne 0 ]; then
     exit 1
 fi
 export WGET_CMD
-export WGET_PARAMS="--no-check-certificate -q -O"
+export WGET_PARAMS="--no-check-certificate -q -T 15 -O"
 NSLOOKUP_CMD="$(which nslookup)"
 if [ $? -ne 0 ]; then
     echo " Error! Nslookup doesn't exists" >&2
@@ -304,9 +304,9 @@ INFO_OUTPUT_FUNCTION="${SCRIPTS_DIR}/info_output"
 export IP_DATA_FILE_BYPASS_TMP="${IP_DATA_FILE_BYPASS}.tmp"
 export IP_DATA_FILE_TMP="${IP_DATA_FILE}.tmp"
 export IP_DATA_FILE_USER_INSTANCES_TMP="${IP_DATA_FILE_USER_INSTANCES}.tmp"
-export DNSMASQ_DATA_FILE_BYPASS_TMP="${DNSMASQ_DATA_FILE_BYPASS}.tmp"
-export DNSMASQ_DATA_FILE_USER_INSTANCES_TMP="${DNSMASQ_DATA_FILE_USER_INSTANCES}.tmp"
-export DNSMASQ_DATA_FILE_TMP="${DNSMASQ_DATA_FILE}.tmp"
+export DNSMASQ_DATA_FILE_BYPASS_TMP="${DATA_DIR}/00-${NAME}_bypass.dnsmasq.tmp"
+export DNSMASQ_DATA_FILE_USER_INSTANCES_TMP="${DATA_DIR}/01-${NAME}_user_instances.dnsmasq.tmp"
+export DNSMASQ_DATA_FILE_TMP="${DATA_DIR}/02-${NAME}.dnsmasq.tmp"
 export UPDATE_STATUS_FILE_TMP="${UPDATE_STATUS_FILE}.tmp"
 export USER_ENTRIES_STATUS_FILE_TMP="${USER_ENTRIES_STATUS_FILE}.tmp"
 export USER_INSTANCES_ALL=""
@@ -427,7 +427,7 @@ FlushInstancesNftSets() {
         fi
         case "$_arg" in
             bllist)
-                FlushNftSets "${NFTSET_CIDR}${_name}" "${NFTSET_IP}${_name}" "${NFTSET_DNSMASQ}${_name}" "${NFTSET_ONION}${_name}"
+                FlushNftSets "${NFTSET_CIDR}${_name}" "${NFTSET_IP}${_name}" "${NFTSET_ONION}${_name}"
             ;;
             *)
                 FlushNftSets "${NFTSET_FPROXY}${_name}" "${NFTSET_BLLIST_PROXY}${_name}" "${NFTSET_CIDR}${_name}" "${NFTSET_IP}${_name}" "${NFTSET_DNSMASQ}${_name}" "${NFTSET_ONION}${_name}"
@@ -723,13 +723,27 @@ ClearStagedFiles() {
         "$UPDATE_STATUS_FILE_TMP" "$USER_ENTRIES_STATUS_FILE_TMP"
 }
 
+RollbackBackupPath() {
+    printf '%s/%s%s' "$DATA_DIR" "$(basename "$1")" "$2"
+}
+
+CleanRollbackBackups() {
+    local _suffix="$1" _target
+    for _target in "$IP_DATA_FILE" "$IP_DATA_FILE_USER_INSTANCES" "$IP_DATA_FILE_BYPASS" \
+        "$DNSMASQ_DATA_FILE" "$DNSMASQ_DATA_FILE_USER_INSTANCES" "$DNSMASQ_DATA_FILE_BYPASS" \
+        "$UPDATE_STATUS_FILE" "$USER_ENTRIES_STATUS_FILE"
+    do
+        rm -f "$(RollbackBackupPath "$_target" "$_suffix")"
+    done
+}
+
 RollbackPromotedFiles() {
     local _suffix="$1" _target _backup
     for _target in "$IP_DATA_FILE" "$IP_DATA_FILE_USER_INSTANCES" "$IP_DATA_FILE_BYPASS" \
         "$DNSMASQ_DATA_FILE" "$DNSMASQ_DATA_FILE_USER_INSTANCES" "$DNSMASQ_DATA_FILE_BYPASS" \
         "$UPDATE_STATUS_FILE" "$USER_ENTRIES_STATUS_FILE"
     do
-        _backup="${_target}${_suffix}"
+        _backup=$(RollbackBackupPath "$_target" "$_suffix")
         if [ -e "$_backup" ]; then
             mv -f "$_backup" "$_target" || return 1
         else
@@ -750,11 +764,9 @@ PromoteStagedFiles() {
         "$DNSMASQ_DATA_FILE" "$DNSMASQ_DATA_FILE_USER_INSTANCES" "$DNSMASQ_DATA_FILE_BYPASS" \
         "$UPDATE_STATUS_FILE" "$USER_ENTRIES_STATUS_FILE"
     do
-        _backup="${_target}${_suffix}"
+        _backup=$(RollbackBackupPath "$_target" "$_suffix")
         if [ -e "$_target" ] && ! cp -p "$_target" "$_backup"; then
-            rm -f "$IP_DATA_FILE${_suffix}" "$IP_DATA_FILE_USER_INSTANCES${_suffix}" "$IP_DATA_FILE_BYPASS${_suffix}" \
-                "$DNSMASQ_DATA_FILE${_suffix}" "$DNSMASQ_DATA_FILE_USER_INSTANCES${_suffix}" "$DNSMASQ_DATA_FILE_BYPASS${_suffix}" \
-                "$UPDATE_STATUS_FILE${_suffix}" "$USER_ENTRIES_STATUS_FILE${_suffix}"
+            CleanRollbackBackups "$_suffix"
             return 1
         fi
     done
@@ -770,9 +782,7 @@ PromoteStagedFiles() {
         RollbackPromotedFiles "$_suffix"
         return 1
     fi
-    rm -f "$IP_DATA_FILE${_suffix}" "$IP_DATA_FILE_USER_INSTANCES${_suffix}" "$IP_DATA_FILE_BYPASS${_suffix}" \
-        "$DNSMASQ_DATA_FILE${_suffix}" "$DNSMASQ_DATA_FILE_USER_INSTANCES${_suffix}" "$DNSMASQ_DATA_FILE_BYPASS${_suffix}" \
-        "$UPDATE_STATUS_FILE${_suffix}" "$USER_ENTRIES_STATUS_FILE${_suffix}"
+    CleanRollbackBackups "$_suffix"
     return 0
 }
 
@@ -1096,13 +1106,9 @@ Update() {
         ### Pre-update script
         [ -x "$PRE_UPDATE_SCRIPT" ] && $PRE_UPDATE_SCRIPT
         echo " ${NAME} ${_arg}..."
-        if [ "$NFTSET_CLEAR_SETS" = "1" ]; then
-            FlushInstancesNftSets bllist
-        fi
         GetBlacklistFiles
         _return_code=$?
         if [ $_return_code -eq 0 ]; then
-            FlushInstancesNftSets bllist
             UpdateBllistSets staged
             _return_code=$?
         fi
