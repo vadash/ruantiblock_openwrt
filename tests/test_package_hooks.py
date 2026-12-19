@@ -180,7 +180,7 @@ class PackageVersionTests(unittest.TestCase):
                 release = re.search(r"^PKG_RELEASE:=(.+)$", content, re.MULTILINE)
                 self.assertIsNotNone(version)
                 self.assertIsNotNone(release)
-                self.assertEqual(version.group(1), "2.2.0")
+                self.assertEqual(version.group(1), "2.3.0")
                 self.assertEqual(release.group(1), "1")
 
     def test_release_validation_requires_all_four_package_versions(self):
