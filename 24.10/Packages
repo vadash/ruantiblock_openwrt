@@ -22,6 +22,18 @@ Size: 20787
 SHA256sum: 9668daeeddfe9c7ca20dca0b841b4aed48e531dd6450b85e2f9fe8ab153c1f5a
 Description:  LuCI support for ruantiblock
 
+Package: luci-app-ruantiblock
+Version: 2.3.0-r1
+Depends: libc, ruantiblock
+Section: luci
+URL: https://github.com/openwrt/luci
+Architecture: all
+Installed-Size: 102400
+Filename: luci-app-ruantiblock_2.3.0-r1_all.ipk
+Size: 20679
+SHA256sum: 16809f43350252b7b9c28cd083c25a903134b68d9f44b1af00b3f5ebce79e6e3
+Description:  LuCI support for ruantiblock
+
 Package: luci-i18n-ruantiblock-ru
 Version: 2.1.12-r5
 Depends: libc, luci-app-ruantiblock
@@ -42,6 +54,17 @@ Installed-Size: 20480
 Filename: luci-i18n-ruantiblock-ru_2.2.0-r1_all.ipk
 Size: 6092
 SHA256sum: a21baf0c2a8ae53ede76e71698269d0dba7a089f455a1eb629c2f92a769ed48b
+Description:  Translation for luci-app-ruantiblock - Русский (Russian)
+
+Package: luci-i18n-ruantiblock-ru
+Version: 2.3.0-r1
+Depends: libc, luci-app-ruantiblock
+Section: luci
+Architecture: all
+Installed-Size: 20480
+Filename: luci-i18n-ruantiblock-ru_2.3.0-r1_all.ipk
+Size: 6096
+SHA256sum: 04f1c6d627dab6e97b648d33d9053001d46cb7fd4c5ff9f329f4190adbef9e1e
 Description:  Translation for luci-app-ruantiblock - Русский (Russian)
 
 Package: ruantiblock
@@ -66,5 +89,17 @@ Installed-Size: 163840
 Filename: ruantiblock_2.2.0-r1_all.ipk
 Size: 28259
 SHA256sum: e4b36d95f341f1171fbba5633756409e4aafa18e9860608fb010e64e81f3174b
+Description:  Ruantiblock
+
+Package: ruantiblock
+Version: 2.3.0-r1
+Depends: libc, dnsmasq-full, kmod-nft-tproxy
+Section: net
+URL: https://github.com/gSpotx2f/ruantiblock_openwrt
+Architecture: all
+Installed-Size: 174080
+Filename: ruantiblock_2.3.0-r1_all.ipk
+Size: 31005
+SHA256sum: 58bb0dc265f357f18ebdba51841c26df3de22781a984a44f6afa5ca946eb2d64
 Description:  Ruantiblock
 
