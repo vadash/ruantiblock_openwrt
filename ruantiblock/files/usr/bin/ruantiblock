@@ -261,6 +261,7 @@ if [ $? -ne 0 ]; then
 fi
 export IP_CMD
 USER_ENTRIES_PARSER="${MODULES_DIR}/ruab_parser_user_entries"
+ROUTE_CHECK_EXEC="${MODULES_DIR}/ruab_route_check"
 export LIST_CACHE_EXEC="${MODULES_DIR}/ruab_list_cache"
 export DNSMASQ_SETS_CACHE_FILE="${CONFIG_DIR}/cache/dnsmasq_sets.nft"
 export FLUSH_CONNTRACK="${FLUSH_CONNTRACK:-1}"
@@ -941,6 +942,23 @@ AddUserEntries() {
     return $_return_code
 }
 
+IsPidFileActive() {
+    local _pid_file="$1" _pid
+    [ -e "$_pid_file" ] || return 1
+    _pid=$(cat "$_pid_file" 2> /dev/null)
+    case "$_pid" in
+        ''|*[!0-9]*)
+            rm -f "$_pid_file"
+            return 1
+        ;;
+    esac
+    if kill -0 "$_pid" 2> /dev/null; then
+        return 0
+    fi
+    rm -f "$_pid_file"
+    return 1
+}
+
 ToggleUPIDFile() {
     if [ "$1" = "del" ]; then
         rm -f "$U_PID_FILE"
@@ -1176,12 +1194,13 @@ Update() {
     local _arg="$1" _return_code=0 _cache_restored=0 _cache_result=""
     export ENABLE_TMP_DOWNLOADS=1
     MakeToken
-    if [ -e "$U_PID_FILE" ] && [ "$_arg" != "force-update" ]; then
+    if IsPidFileActive "$U_PID_FILE" && [ "$_arg" != "force-update" ]; then
         echo " ${NAME} ${_arg} - Error! Another instance of update is already running" >&2
         MakeLogRecord "err" "${_arg} - Error! Another instance of update is already running"
         _return_code=2
     else
         ToggleUPIDFile add
+        trap 'ToggleUPIDFile del; exit 130' INT TERM HUP
         ### Pre-update script
         [ -x "$PRE_UPDATE_SCRIPT" ] && $PRE_UPDATE_SCRIPT
         echo " ${NAME} ${_arg}..."
@@ -1230,6 +1249,7 @@ Update() {
         fi
         RestartDnsmasq
         ToggleUPIDFile del
+        trap - INT TERM HUP
         ### Post-update script
         [ -x "$POST_UPDATE_SCRIPT" ] && $POST_UPDATE_SCRIPT &
     fi
@@ -1239,11 +1259,12 @@ Update() {
 
 Start() {
     local _arg="$1" _return_code=1 _cache_restore_code=1
-    if [ -e "$START_PID_FILE" ]; then
+    if IsPidFileActive "$START_PID_FILE"; then
         echo " ${NAME} is currently starting..." >&2
         return 1
     else
         echo "$$" > "$START_PID_FILE"
+        trap 'rm -f "$START_PID_FILE"; exit 130' INT TERM HUP
     fi
     MakeToken
     Init
@@ -1277,6 +1298,7 @@ Start() {
         [ -x "$POST_START_SCRIPT" ] && $POST_START_SCRIPT &
     fi
     rm -f "$START_PID_FILE"
+    trap - INT TERM HUP
     MakeToken
     return $_return_code
 }
@@ -1308,7 +1330,7 @@ Reload() {
     local _i=0 _attempts=60
     if CheckStatus; then
         MakeToken
-        while [ -e "$START_PID_FILE" ]
+        while IsPidFileActive "$START_PID_FILE"
         do
             if [ $_i -ge $_attempts ]; then
                 return 1
@@ -1473,7 +1495,7 @@ case "$1" in
     ;;
     blacklist-files)
         Init
-        if [ -e "$U_PID_FILE" ] && [ "$1" != "force-update" ]; then
+        if IsPidFileActive "$U_PID_FILE" && [ "$1" != "force-update" ]; then
             echo " ${NAME} - Error! Another instance of update is already running" >&2
             exit 2
         else
@@ -1501,10 +1523,10 @@ case "$1" in
         return_code=$?
         case $return_code in
             0)
-                if [ -e "$START_PID_FILE" ]; then
+                if IsPidFileActive "$START_PID_FILE"; then
                     return_code=3
                     echo 3
-                elif [ -e "$U_PID_FILE" ]; then
+                elif IsPidFileActive "$U_PID_FILE"; then
                     return_code=4
                     echo 4
                 else

@@ -692,6 +692,22 @@ grep -q 'nft delete table inet ruab_bootguard' "{self.shell_root}/tmp/bg_nft.log
         result = subprocess.run([SHELL, str(probe)], env=self.environment, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_stale_pid_files_are_recovered_and_route_check_exec_is_invoked(self):
+        (self.root / "var/run/ruantiblock_start.pid").write_text("999999\n")
+        (self.root / "var/run/ruantiblock_update.pid").write_text("999999\n")
+        route_check = self.root / "usr/libexec/ruantiblock/ruab_route_check"
+        route_check.write_text('#!/bin/sh\nprintf "route_check %s\\n" "$*" >> "$RUAB_ROOT/tmp/route_check.log"\n', newline="\n")
+        route_check.chmod(0o755)
+        conf = self.root / "etc/ruantiblock/ruantiblock.conf"
+        conf.write_text(conf.read_text() + "PROXY_MODE=2\nVPN_ROUTE_CHECK=1\n", newline="\n")
+
+        started = self.run_cli("start")
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertIn("route_check start", self.log("route_check.log"))
+
+        updated = self.run_cli("update")
+        self.assertEqual(updated.returncode, 0, updated.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
