@@ -106,7 +106,9 @@ input_fingerprint() {
 }
 
 file_hash() {
-    sha256sum < "$1" | awk '{print $1}'
+    local _h
+    _h=$(sha256sum < "$1") || return 1
+    printf '%s' "${_h%% *}"
 }
 
 capture_archive() {
@@ -173,7 +175,7 @@ validate_archive() {
         warn "snapshot is unreadable"
         return 2
     fi
-    if ! gzip -t "$_archive" 2> /dev/null || ! (cd "$(dirname "$_archive")" && tar -tzf "$(basename "$_archive")" > "$_directory/members" 2> /dev/null); then
+    if ! (cd "$(dirname "$_archive")" && tar -tzf "$(basename "$_archive")" > "$_directory/members" 2> /dev/null); then
         warn "snapshot is corrupt"
         return 2
     fi
@@ -224,6 +226,7 @@ validate_archive() {
         warn "snapshot format is incompatible"
         return 2
     }
+    set --
     for _key in $PAYLOAD_KEYS
     do
         _member=$(payload_member "$_key")
@@ -232,12 +235,30 @@ validate_archive() {
             *) warn "snapshot manifest is incomplete"; return 2 ;;
         esac
         [ -f "$_directory/$_member" ] && [ ! -L "$_directory/$_member" ] || { warn "snapshot member is not a regular file"; return 2; }
-        _hash=$(awk -F= -v member="$_member" '$1 == member {print $2}' "$_directory/manifest")
-        [ "$(file_hash "$_directory/$_member")" = "$_hash" ] || {
-            warn "snapshot member checksum failed"
-            return 2
-        }
+        set -- "$@" "$_member"
     done
+    if ! (cd "$_directory" && sha256sum "$@") | awk -F= -v expected_count="$#" '
+        NR == FNR {
+            expected[$1] = $2
+            next
+        }
+        {
+            hash = $1
+            sub(/[[:space:]].*$/, "", hash)
+            member = $0
+            sub(/^[^[:space:]]+[[:space:]]+\*?/, "", member)
+            if (expected[member] != hash) {
+                exit 1
+            }
+            checked++
+        }
+        END {
+            if (checked != expected_count) exit 1
+        }
+    ' "$_directory/manifest" -; then
+        warn "snapshot member checksum failed"
+        return 2
+    fi
     [ ${#_cached_fingerprint} -eq 64 ] || { warn "snapshot fingerprint is invalid"; return 2; }
     case "$_cached_fingerprint" in *[!0-9a-f]*) warn "snapshot fingerprint is invalid"; return 2 ;; esac
     [ "$_cached_fingerprint" = "$_fingerprint" ] || {
@@ -285,7 +306,7 @@ save_cache() {
         warn "cannot fingerprint inputs"
         return 1
     }
-    if [ -e "$CACHE_FILE" ]; then
+    if [ -e "$CACHE_FILE" ] && ! cache_replacement_needed; then
         _directory=$(mktemp -d "${TMPDIR:-/tmp}/ruab-list-validate.XXXXXX") || {
             warn "cannot create validation directory"
             return 1
@@ -293,7 +314,7 @@ save_cache() {
         validate_archive "$CACHE_FILE" "$_directory" "$_fingerprint"
         _return_code=$?
         rm -rf "$_directory"
-        if [ $_return_code -eq 0 ] && ! cache_replacement_needed; then
+        if [ $_return_code -eq 0 ]; then
             printf 'unchanged\n'
             return 0
         fi
