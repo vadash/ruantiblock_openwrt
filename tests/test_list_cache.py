@@ -369,8 +369,44 @@ set -- restore
         for name in self.dnsmasq:
             self.assertEqual((self.root / "var/dnsmasq.d" / name).read_text(), "current\n")
 
+    def test_runtime_only_changes_and_cli_upgrade_do_not_invalidate_cache(self):
+        self.assertEqual(self.run_cache("save").returncode, 0)
+        original = self.cache.read_bytes()
+        (self.root / "usr/bin/ruantiblock").write_text("#!/bin/sh\n# upgraded\n")
+        (self.root / "usr/libexec/ruantiblock/post_start_script").write_text("#!/bin/sh\n")
+        uci_path = self.root / "etc/config/ruantiblock"
+        uci_path.write_text(
+            uci_path.read_text()
+            + "\toption enable_logging '0'\n\toption update_at_startup '0'\n\toption t_proxy_port_tcp '1200'\n"
+        )
+        (self.root / "var/ruantiblock/ruantiblock.ip").write_text("changed\n")
 
+        restored = self.run_cache("restore")
+        self.assertEqual(restored.returncode, 0, restored.stderr)
+        self.assertEqual((self.root / "var/ruantiblock/ruantiblock.ip").read_text(), "main ip\n")
 
+        saved = self.run_cache("save")
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        self.assertEqual(saved.stdout, "unchanged\n")
+        self.assertEqual(self.cache.read_bytes(), original)
+
+    def test_age_check_falls_back_when_stat_is_missing(self):
+        self.assertEqual(self.run_cache("save").returncode, 0)
+        script = '''
+stat() { return 127; }
+HELPER="$1"
+set -- save
+. "$HELPER"
+'''
+        saved = subprocess.run(
+            [SHELL, "-c", script, "sh", str(HELPER)],
+            env=self.environment,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        self.assertEqual(saved.stdout, "unchanged\n")
+        self.assertEqual(saved.stderr, "")
 
 
 if __name__ == "__main__":

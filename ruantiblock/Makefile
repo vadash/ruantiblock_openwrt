@@ -76,6 +76,8 @@ define Package/$(PKG_NAME)/install
 	$(INSTALL_BIN) ./files/usr/libexec/ruantiblock/ruab_route_check $(1)/usr/libexec/ruantiblock/ruab_route_check
 	$(INSTALL_BIN) ./files/usr/libexec/ruantiblock/ruab_list_cache $(1)/usr/libexec/ruantiblock/ruab_list_cache
 	$(INSTALL_BIN) ./files/usr/libexec/ruantiblock/ruab_parser_user_entries $(1)/usr/libexec/ruantiblock/ruab_parser_user_entries
+	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
+	$(INSTALL_DATA) ./files/lib/upgrade/keep.d/ruantiblock $(1)/lib/upgrade/keep.d/ruantiblock
 	$(INSTALL_DIR) $(1)/usr/bin
 	$(INSTALL_BIN) ./files/usr/bin/ruantiblock $(1)/usr/bin/ruantiblock
 endef
@@ -121,6 +123,7 @@ CRON_INIT_SCRIPT="$${PREFIX}/etc/init.d/cron"
 
 if [ "$$1" = "remove" ]; then
 	[ -x "$$FILE_MAIN_SCRIPT" ] && "$$FILE_MAIN_SCRIPT" destroy
+	rm -rf "$${PREFIX}/etc/ruantiblock/cache"
 	[ -x "$$FILE_BOOTGUARD_SCRIPT" ] && "$$FILE_BOOTGUARD_SCRIPT" stop >/dev/null 2>&1
 	[ -x "$$FILE_BOOTGUARD_SCRIPT" ] && "$$FILE_BOOTGUARD_SCRIPT" disable
 	[ -x "$$FILE_INIT_SCRIPT" ] && "$$FILE_INIT_SCRIPT" disable

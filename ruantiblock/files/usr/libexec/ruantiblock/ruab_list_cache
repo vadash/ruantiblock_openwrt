@@ -54,25 +54,48 @@ payload_path() {
 }
 
 input_paths() {
-    local _directory
-    printf '%s\n' "${RUAB_ROOT}/etc/config/ruantiblock" "${RUAB_ROOT}/usr/bin/ruantiblock"
-    for _directory in "${RUAB_ROOT}/etc/ruantiblock" "${RUAB_ROOT}/usr/share/ruantiblock" "${RUAB_ROOT}/usr/libexec/ruantiblock"
-    do
-        if [ -d "$_directory" ]; then
-            find "$_directory" -path "$CACHE_DIR" -prune -o -type f -print 2> /dev/null
-        fi
-    done
+    local _file
+    if [ -d "${RUAB_ROOT}/etc/ruantiblock" ]; then
+        find "${RUAB_ROOT}/etc/ruantiblock" -path "$CACHE_DIR" -prune -o -type f -print 2> /dev/null
+    fi
+    if [ -f "${RUAB_ROOT}/usr/share/ruantiblock/blacklist_sources" ]; then
+        printf '%s\n' "${RUAB_ROOT}/usr/share/ruantiblock/blacklist_sources"
+    fi
+    if [ -d "${RUAB_ROOT}/usr/libexec/ruantiblock" ]; then
+        for _file in "${RUAB_ROOT}/usr/libexec/ruantiblock"/*parser*
+        do
+            [ -f "$_file" ] && printf '%s\n' "$_file"
+        done
+    fi
+}
+
+normalized_uci_hash() {
+    awk '
+        /^[[:space:]]*(option|list)[[:space:]]+/ {
+            opt = $2
+            if (opt ~ /^(enable_logging|debug|update_at_startup|nftset_clear_sets|proxy_local_clients|allowed_hosts_mode|allowed_hosts_list|enable_fproxy|fproxy_list|if_vpn|vpn_gw_ip|vpn_route_check|tor_trans_port|t_proxy_type|t_proxy_port_tcp|t_proxy_port_udp|t_proxy_allow_udp|enable_bllist_proxy|enable_tmp_downloads|dnsmasq_confdir|u_tor_trans_port|u_if_vpn|u_vpn_gw_ip|u_t_proxy_type|u_t_proxy_port_tcp|u_t_proxy_port_udp|u_t_proxy_allow_udp|u_enable_entries_remote_proxy|u_enable_fproxy|u_fproxy_list|u_description)$/) {
+                next
+            }
+        }
+        { print }
+    ' "$1" | sha256sum
 }
 
 input_fingerprint() {
-    local _tmp _file _name _hash
+    local _tmp _file _name _hash _uci_file="${RUAB_ROOT}/etc/config/ruantiblock"
     _tmp=$(mktemp "${TMPDIR:-/tmp}/ruab-list-inputs.XXXXXX") || return 1
-    if ! input_paths | LC_ALL=C sort | while IFS= read -r _file; do
-        [ -f "$_file" ] || continue
-        _name=${_file#"$RUAB_ROOT"}
-        _hash=$(sha256sum < "$_file") || exit 1
-        printf '%s %s\n' "$_hash" "$_name"
-    done > "$_tmp"; then
+    if ! {
+        if [ -f "$_uci_file" ]; then
+            _hash=$(normalized_uci_hash "$_uci_file") || exit 1
+            printf '%s /etc/config/ruantiblock\n' "$_hash"
+        fi
+        input_paths | LC_ALL=C sort | while IFS= read -r _file; do
+            [ -f "$_file" ] || continue
+            _name=${_file#"$RUAB_ROOT"}
+            _hash=$(sha256sum < "$_file") || exit 1
+            printf '%s %s\n' "$_hash" "$_name"
+        done
+    } > "$_tmp"; then
         rm -f "$_tmp"
         return 1
     fi
@@ -223,16 +246,33 @@ validate_archive() {
     }
 }
 
+file_mtime() {
+    local _mtime
+    if _mtime=$(stat -c %Y "$1" 2> /dev/null) && [ -n "$_mtime" ]; then
+        printf '%s' "$_mtime"
+        return 0
+    fi
+    if _mtime=$(date -r "$1" +%s 2> /dev/null) && [ -n "$_mtime" ]; then
+        printf '%s' "$_mtime"
+        return 0
+    fi
+    return 1
+}
+
 cache_replacement_needed() {
-    local _mtime _now
+    local _mtime _now _aged
     [ -e "$CACHE_FILE" ] || return 0
-    _mtime=$(stat -c %Y "$CACHE_FILE" 2> /dev/null) || {
+    if _mtime=$(file_mtime "$CACHE_FILE"); then
+        _now=$(date +%s)
+        [ "$_mtime" -gt "$_now" ] && return 0
+        [ $((_now - _mtime)) -ge 604800 ]
+        return $?
+    fi
+    _aged=$(find "$CACHE_FILE" -mtime +6 2> /dev/null) || {
         warn "cannot read snapshot timestamp"
         return 0
     }
-    _now=$(date +%s)
-    [ "$_mtime" -gt "$_now" ] && return 0
-    [ $((_now - _mtime)) -ge 604800 ]
+    [ -n "$_aged" ]
 }
 
 save_cache() {
