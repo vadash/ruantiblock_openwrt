@@ -1,12 +1,14 @@
 #!/bin/sh /etc/rc.common
 
-START=99
+START=21
 STOP=01
 
 APP_NAME="ruantiblock"
 APP_EXEC="/usr/bin/${APP_NAME}"
+BOOTGUARD_INIT="/etc/init.d/ruantiblock-bootguard"
 VAR_DIR="/tmp"
 UBUS_ATTEMPTS=10
+STARTUP_UPDATE_DELAY=15
 
 get_dnsmasq_confdir() {
 	local _current_dir="$1" _i=0 _first_instance_dir
@@ -60,13 +62,18 @@ start() {
 			uci commit ruantiblock
 		fi
 	else
+		[ -x "$BOOTGUARD_INIT" ] && "$BOOTGUARD_INIT" stop >/dev/null 2>&1
 		exit 1
 	fi
 	$APP_EXEC start
 	_start_rc=$?
 	/etc/init.d/dnsmasq restart
+	[ -x "$BOOTGUARD_INIT" ] && "$BOOTGUARD_INIT" stop >/dev/null 2>&1
+	if [ -x "$BOOTGUARD_INIT" ] && /etc/init.d/ruantiblock enabled >/dev/null 2>&1; then
+		"$BOOTGUARD_INIT" enabled >/dev/null 2>&1 || "$BOOTGUARD_INIT" enable >/dev/null 2>&1
+	fi
 	if [ $_start_rc -eq 0 -a "$_update_at_startup" = "1" ]; then
-		$APP_EXEC update > /dev/null &
+		(sleep "$STARTUP_UPDATE_DELAY"; $APP_EXEC update > /dev/null) >/dev/null 2>&1 &
 	fi
 }
 

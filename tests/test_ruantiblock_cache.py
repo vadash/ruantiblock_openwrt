@@ -575,6 +575,123 @@ printf '%s\\n' "$dir"
             start_body.index("$APP_EXEC update"),
         )
 
+    def test_stop_saves_dynamic_dnsmasq_sets_and_start_restores_and_flushes_conntrack(self):
+        (self.root / "tmp/nft_running").write_text("")
+        nft_bin = self.root / "bin/nft"
+        nft_bin.write_text(
+            """#!/bin/sh
+printf 'nft %s\\n' "$*" >> "$RUAB_ROOT/tmp/nft.log"
+case "$1" in
+    -c)
+        [ -f "$RUAB_ROOT/tmp/nft_running" ]
+        exit $?
+    ;;
+    list)
+        if [ "$2" = "set" ] && [ "$5" = "d" ]; then
+            cat <<'EOF'
+table ip r {
+    set d {
+        type ipv4_addr
+        size 65535
+        flags dynamic,timeout
+        timeout 2h30m
+        elements = { 142.250.74.14 expires 2h15m3s,
+                     173.194.222.100 timeout 2h30m expires 1h10m }
+    }
+}
+EOF
+        fi
+    ;;
+    -f)
+        if [ "$2" != "-" ]; then
+            cat "$2" >> "$RUAB_ROOT/tmp/applied"
+        else
+            cat >> "$RUAB_ROOT/tmp/applied"
+        fi
+    ;;
+    add)
+        [ "$2" = "table" ] && : > "$RUAB_ROOT/tmp/nft_running"
+    ;;
+    delete)
+        [ "$2" = "chain" ] && rm -f "$RUAB_ROOT/tmp/nft_running"
+    ;;
+esac
+exit 0
+""",
+            newline="\n",
+        )
+        nft_bin.chmod(0o755)
+        conntrack_bin = self.root / "bin/conntrack"
+        conntrack_bin.write_text('#!/bin/sh\nprintf "conntrack %s\\n" "$*" >> "$RUAB_ROOT/tmp/conntrack.log"\n', newline="\n")
+        conntrack_bin.chmod(0o755)
+
+        stopped = self.run_cli("stop")
+        self.assertEqual(stopped.returncode, 0, stopped.stderr)
+        saved_sets = self.root / "etc/ruantiblock/cache/dnsmasq_sets.nft"
+        self.assertTrue(saved_sets.is_file())
+        self.assertEqual(
+            saved_sets.read_text().strip(),
+            "add element ip r d { 142.250.74.14,173.194.222.100 }",
+        )
+        self.assertIn("nft delete table inet ruab_bootguard", self.log("nft.log"))
+
+        started = self.run_cli("start")
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertIn("add element ip r d { 142.250.74.14,173.194.222.100 }", self.log("applied"))
+        self.assertIn("dynamic dnsmasq sets restored", self.logged_events("info"))
+        self.assertIn("conntrack -F", self.log("conntrack.log"))
+
+        destroyed = self.run_cli("destroy")
+        self.assertEqual(destroyed.returncode, 0, destroyed.stderr)
+        self.assertFalse(saved_sets.exists())
+
+    def test_bootguard_blocks_lan_until_stopped_and_respects_disabled_service(self):
+        bootguard = ROOT / "ruantiblock/files/etc/init.d/ruantiblock-bootguard"
+        probe = self.root / "tmp/bootguard_probe.sh"
+        probe.write_text(
+            f'''#!/bin/sh
+set -eu
+GUARD_TABLE="inet ruab_bootguard"
+GUARD_TIMEOUT=1
+RUAB_INIT="{self.shell_root}/tmp/mock_ruab_init"
+RUAB_EXEC="{self.shell_root}/tmp/mock_ruab_exec"
+cat > "$RUAB_INIT" <<'EOF'
+#!/bin/sh
+[ "$1" = "enabled" ] && [ -f "{self.shell_root}/tmp/ruab_enabled" ]
+EOF
+cat > "$RUAB_EXEC" <<'EOF'
+#!/bin/sh
+echo 2
+EOF
+chmod +x "$RUAB_INIT" "$RUAB_EXEC"
+uci() {{ echo "br-lan"; }}
+nft() {{
+    printf 'nft %s\\n' "$*" >> "{self.shell_root}/tmp/bg_nft.log"
+    if [ "$1" = "-f" ] && [ "$2" = "-" ]; then
+        cat >> "{self.shell_root}/tmp/bg_rules.nft"
+    fi
+}}
+. "{bootguard.as_posix()}"
+GUARD_TIMEOUT=1
+RUAB_INIT="{self.shell_root}/tmp/mock_ruab_init"
+RUAB_EXEC="{self.shell_root}/tmp/mock_ruab_exec"
+# Disabled -> no-op
+start
+[ ! -s "{self.shell_root}/tmp/bg_rules.nft" ]
+# Enabled -> installs guard
+: > "{self.shell_root}/tmp/ruab_enabled"
+start
+grep -q 'iifname "br-lan" oifname != "br-lan" reject' "{self.shell_root}/tmp/bg_rules.nft"
+grep -q 'th dport 53 reject' "{self.shell_root}/tmp/bg_rules.nft"
+stop
+grep -q 'nft delete table inet ruab_bootguard' "{self.shell_root}/tmp/bg_nft.log"
+''',
+            newline="\n",
+        )
+        probe.chmod(0o755)
+        result = subprocess.run([SHELL, str(probe)], env=self.environment, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

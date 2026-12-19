@@ -262,6 +262,8 @@ fi
 export IP_CMD
 USER_ENTRIES_PARSER="${MODULES_DIR}/ruab_parser_user_entries"
 export LIST_CACHE_EXEC="${MODULES_DIR}/ruab_list_cache"
+export DNSMASQ_SETS_CACHE_FILE="${CONFIG_DIR}/cache/dnsmasq_sets.nft"
+export FLUSH_CONNTRACK="${FLUSH_CONNTRACK:-1}"
 export IP_DATA_FILE="${DATA_DIR}/${NAME}.ip"
 export IP_DATA_FILE_BYPASS="${DATA_DIR}/${NAME}_bypass.ip"
 export IP_DATA_FILE_USER_INSTANCES="${DATA_DIR}/${NAME}_user_instances.ip"
@@ -1080,6 +1082,83 @@ Init() {
     fi
 }
 
+ReleaseBootGuard() {
+    $NFT_CMD delete table inet ruab_bootguard > /dev/null 2>&1
+}
+
+FlushConntrack() {
+    local _conntrack_cmd
+    [ "$FLUSH_CONNTRACK" = "1" ] || return 0
+    _conntrack_cmd=$(command -v conntrack 2> /dev/null)
+    if [ -n "$_conntrack_cmd" ] && [ -x "$_conntrack_cmd" ]; then
+        "$_conntrack_cmd" -F > /dev/null 2>&1
+    fi
+}
+
+SaveDynamicNftSets() {
+    local _cache_dir _tmp _set _name _sets=""
+    _cache_dir=$(dirname "$DNSMASQ_SETS_CACHE_FILE")
+    mkdir -p "$_cache_dir" 2> /dev/null || return 1
+    _tmp="${DNSMASQ_SETS_CACHE_FILE}.tmp.$$"
+    : > "$_tmp" || return 1
+    _sets="$NFTSET_DNSMASQ"
+    for _name in $USER_INSTANCES_ALL
+    do
+        _sets="${_sets} ${NFTSET_DNSMASQ}.${_name}"
+    done
+    if [ "$BYPASS_MODE" = "1" ]; then
+        _sets="${_sets} ${NFTSET_BYPASS_FQDN}"
+    fi
+    for _set in $_sets
+    do
+        $NFT_CMD list set $NFT_TABLE "$_set" 2> /dev/null | $AWK_CMD -v tbl="$NFT_TABLE" -v setname="$_set" '
+            /elements[[:space:]]*=/ { in_elems = 1 }
+            in_elems {
+                line = $0
+                while (match(line, /[0-9]{1,3}(\.[0-9]{1,3}){3}/)) {
+                    ip = substr(line, RSTART, RLENGTH)
+                    if (!(ip in seen)) {
+                        seen[ip] = 1
+                        out = (out == "" ? ip : out "," ip)
+                    }
+                    line = substr(line, RSTART + RLENGTH)
+                }
+                if ($0 ~ /\}/) in_elems = 0
+            }
+            END {
+                if (out != "") {
+                    printf "add element %s %s { %s }\n", tbl, setname, out
+                }
+            }' >> "$_tmp"
+    done
+    if [ -s "$_tmp" ]; then
+        mv -f "$_tmp" "$DNSMASQ_SETS_CACHE_FILE" || {
+            rm -f "$_tmp"
+            return 1
+        }
+    else
+        rm -f "$_tmp" "$DNSMASQ_SETS_CACHE_FILE"
+    fi
+    return 0
+}
+
+RestoreDynamicNftSets() {
+    local _line _restored=0
+    [ -s "$DNSMASQ_SETS_CACHE_FILE" ] || return 0
+    if $NFT_CMD -f "$DNSMASQ_SETS_CACHE_FILE" > /dev/null 2>&1; then
+        _restored=1
+    else
+        while IFS= read -r _line
+        do
+            [ -n "$_line" ] || continue
+            printf '%s\n' "$_line" | $NFT_CMD -f - > /dev/null 2>&1 && _restored=1
+        done < "$DNSMASQ_SETS_CACHE_FILE"
+    fi
+    if [ $_restored -eq 1 ]; then
+        MakeLogRecord "info" "dynamic dnsmasq sets restored"
+    fi
+}
+
 MakeToken() {
     date +%s > "$TOKEN_FILE"
 }
@@ -1188,6 +1267,8 @@ Start() {
         fi
         UpdateBllistSets
         _return_code=$?
+        RestoreDynamicNftSets
+        FlushConntrack
         if [ "$VPN_ROUTE_CHECK" = "1" -a -x "$ROUTE_CHECK_EXEC" ] && [ "$PROXY_MODE" = "2" -o -n "$USER_INSTANCES_VPN" ]; then
             $ROUTE_CHECK_EXEC start > /dev/null 2>&1 &
         fi
@@ -1202,10 +1283,12 @@ Start() {
 
 Stop() {
     local _arg="$1" _return_code=1
+    ReleaseBootGuard
     if CheckStatus; then
         MakeToken
         echo " ${NAME} ${_arg}..."
         MakeLogRecord "info" "${_arg}..."
+        SaveDynamicNftSets > /dev/null 2>&1
         DropNetConfig > /dev/null 2>&1
         _return_code=$?
         if [ -x "$ROUTE_CHECK_EXEC" ]; then
@@ -1366,6 +1449,7 @@ case "$1" in
         DestroyNetConfig
         ClearDataFiles
         return_code=$?
+        rm -f "$DNSMASQ_SETS_CACHE_FILE"
         ToggleUPIDFile del
         RestartDnsmasq
         StatusOutput

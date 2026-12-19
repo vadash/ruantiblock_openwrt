@@ -1,0 +1,54 @@
+#!/bin/sh /etc/rc.common
+
+START=18
+STOP=99
+
+RUAB_INIT="/etc/init.d/ruantiblock"
+RUAB_EXEC="/usr/bin/ruantiblock"
+GUARD_TABLE="inet ruab_bootguard"
+GUARD_TIMEOUT=60
+
+get_lan_device() {
+	local _dev
+	_dev=$(uci -q get network.lan.device 2>/dev/null)
+	[ -n "$_dev" ] || _dev="br-lan"
+	printf '%s' "$_dev"
+}
+
+remove_guard() {
+	nft delete table $GUARD_TABLE >/dev/null 2>&1
+}
+
+boot() {
+	start
+}
+
+start() {
+	local _lan_dev
+	[ -x "$RUAB_INIT" ] || return 0
+	"$RUAB_INIT" enabled >/dev/null 2>&1 || return 0
+	if [ -x "$RUAB_EXEC" ] && [ "$("$RUAB_EXEC" raw-status 2>/dev/null)" = "0" ]; then
+		return 0
+	fi
+	_lan_dev=$(get_lan_device)
+	remove_guard
+	nft -f - >/dev/null 2>&1 <<EOF
+table $GUARD_TABLE {
+	chain input {
+		type filter hook input priority -150; policy accept;
+		iifname "$_lan_dev" meta l4proto { tcp, udp } th dport 53 reject with icmpx admin-prohibited
+	}
+	chain forward {
+		type filter hook forward priority -150; policy accept;
+		iifname "$_lan_dev" oifname != "$_lan_dev" reject with icmpx admin-prohibited
+	}
+}
+EOF
+	if [ $? -eq 0 ]; then
+		(sleep "$GUARD_TIMEOUT"; nft delete table $GUARD_TABLE >/dev/null 2>&1) >/dev/null 2>&1 &
+	fi
+}
+
+stop() {
+	remove_guard
+}

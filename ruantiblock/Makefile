@@ -49,6 +49,7 @@ define Package/$(PKG_NAME)/install
 	$(INSTALL_CONF) ./files/etc/config/ruantiblock $(1)/etc/config/ruantiblock
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/etc/init.d/ruantiblock $(1)/etc/init.d/ruantiblock
+	$(INSTALL_BIN) ./files/etc/init.d/ruantiblock-bootguard $(1)/etc/init.d/ruantiblock-bootguard
 	$(INSTALL_DIR) $(1)/etc/hotplug.d/iface
 	$(INSTALL_BIN) ./files/etc/hotplug.d/iface/40-ruantiblock $(1)/etc/hotplug.d/iface/40-ruantiblock
 	$(INSTALL_DIR) $(1)/etc/ruantiblock
@@ -114,11 +115,14 @@ define Package/$(PKG_NAME)/prerm
 PREFIX="$${PREFIX:-}"
 FILE_MAIN_SCRIPT="$${PREFIX}/usr/bin/ruantiblock"
 FILE_INIT_SCRIPT="$${PREFIX}/etc/init.d/ruantiblock"
+FILE_BOOTGUARD_SCRIPT="$${PREFIX}/etc/init.d/ruantiblock-bootguard"
 CRONTAB_FILE="$${PREFIX}/etc/crontabs/root"
 CRON_INIT_SCRIPT="$${PREFIX}/etc/init.d/cron"
 
 if [ "$$1" = "remove" ]; then
 	[ -x "$$FILE_MAIN_SCRIPT" ] && "$$FILE_MAIN_SCRIPT" destroy
+	[ -x "$$FILE_BOOTGUARD_SCRIPT" ] && "$$FILE_BOOTGUARD_SCRIPT" stop >/dev/null 2>&1
+	[ -x "$$FILE_BOOTGUARD_SCRIPT" ] && "$$FILE_BOOTGUARD_SCRIPT" disable
 	[ -x "$$FILE_INIT_SCRIPT" ] && "$$FILE_INIT_SCRIPT" disable
 	if [ -f "$$CRONTAB_FILE" ]; then
 		awk -v FILE_MAIN_SCRIPT="/usr/bin/ruantiblock" '$$0 !~ FILE_MAIN_SCRIPT {
@@ -136,6 +140,7 @@ define Package/$(PKG_NAME)/postinst
 
 PREFIX="$${PREFIX:-}"
 FILE_INIT_SCRIPT="$${PREFIX}/etc/init.d/ruantiblock"
+FILE_BOOTGUARD_SCRIPT="$${PREFIX}/etc/init.d/ruantiblock-bootguard"
 STATE_FILE="$${PREFIX}/tmp/ruantiblock.opkg-state"
 
 if [ "$$1" = "configure" ] && [ -f "$$STATE_FILE" ]; then
@@ -147,6 +152,7 @@ if [ "$$1" = "configure" ] && [ -f "$$STATE_FILE" ]; then
 	} < "$$STATE_FILE"
 	if [ "$$ENABLED" = "1" ] && [ -x "$$FILE_INIT_SCRIPT" ]; then
 		"$$FILE_INIT_SCRIPT" enable
+		[ -x "$$FILE_BOOTGUARD_SCRIPT" ] && "$$FILE_BOOTGUARD_SCRIPT" enable
 	fi
 	if [ "$$RUNNING" = "1" ] && [ -x "$$FILE_INIT_SCRIPT" ]; then
 		"$$FILE_INIT_SCRIPT" start
