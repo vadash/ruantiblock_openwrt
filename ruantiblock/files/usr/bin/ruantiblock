@@ -86,8 +86,8 @@ export NFTSET_MAXELEM_DNSMASQ=65535
 export NFTSET_MAXELEM_BYPASS_IP=65535
 export NFTSET_MAXELEM_BYPASS_FQDN=65535
 ### Политика отбора элементов в сетах nftables. "performance" - производительность и большее потребление RAM. "memory" - хуже производительность и меньше потребление RAM
-export NFTSET_POLICY_CIDR="memory"
-export NFTSET_POLICY_IP="memory"
+export NFTSET_POLICY_CIDR="performance"
+export NFTSET_POLICY_IP="performance"
 export NFTSET_POLICY_DNSMASQ="performance"
 ### Таймаут для записей в сете $NFTSET_DNSMASQ
 export NFTSET_DNSMASQ_TIMEOUT="150m"
@@ -446,31 +446,43 @@ FormatNftSetElemsList() {
 UpdateLocalIpSets() {
     local _local_ips _fproxy_private
     _local_ips=$($IP_CMD -4 addr list 2> /dev/null | $AWK_CMD '/inet/{if($2 !~ /^(127|0)/) printf $2 ","}')
-    FlushNftSets "$NFTSET_LOCAL_IP"
-    if [ -n "$_local_ips" ]; then
-        $NFT_CMD add element $NFT_TABLE "$NFTSET_LOCAL_IP" { "$_local_ips" }
-    fi
-    FlushNftSets "$NFTSET_FPROXY_LOCAL"
     _fproxy_private=$(FormatNftSetElemsList "$FPROXY_PRIVATE_NETS")
-    if [ -n "$_fproxy_private" ]; then
-        $NFT_CMD add element $NFT_TABLE "$NFTSET_FPROXY_LOCAL" { "$_fproxy_private" }
-    fi
-    if [ -n "$_local_ips" ]; then
-        $NFT_CMD add element $NFT_TABLE "$NFTSET_FPROXY_LOCAL" { "$_local_ips" }
+    if [ -n "$NFT_BATCH_FILE" ]; then
+        if [ -n "$_local_ips" ]; then
+            NftEmit "add element ${NFT_TABLE} ${NFTSET_LOCAL_IP} { ${_local_ips} }"
+        fi
+        if [ -n "$_fproxy_private" ]; then
+            NftEmit "add element ${NFT_TABLE} ${NFTSET_FPROXY_LOCAL} { ${_fproxy_private} }"
+        fi
+        if [ -n "$_local_ips" ]; then
+            NftEmit "add element ${NFT_TABLE} ${NFTSET_FPROXY_LOCAL} { ${_local_ips} }"
+        fi
+    else
+        FlushNftSets "$NFTSET_LOCAL_IP"
+        if [ -n "$_local_ips" ]; then
+            $NFT_CMD add element $NFT_TABLE "$NFTSET_LOCAL_IP" { "$_local_ips" }
+        fi
+        FlushNftSets "$NFTSET_FPROXY_LOCAL"
+        if [ -n "$_fproxy_private" ]; then
+            $NFT_CMD add element $NFT_TABLE "$NFTSET_FPROXY_LOCAL" { "$_fproxy_private" }
+        fi
+        if [ -n "$_local_ips" ]; then
+            $NFT_CMD add element $NFT_TABLE "$NFTSET_FPROXY_LOCAL" { "$_local_ips" }
+        fi
     fi
 }
 
 AddBaseNftSets() {
     local _allowed_hosts
-    $NFT_CMD add set $NFT_TABLE "$NFTSET_LOCAL_IP" { type "$NFTSET_LOCAL_IP_TYPE"\; policy "$NFTSET_POLICY_CIDR"\; flags interval\; auto-merge\; }
-    $NFT_CMD add set $NFT_TABLE "$NFTSET_ALLOWED_HOSTS" { type "$NFTSET_ALLOWED_HOSTS_TYPE"\; policy "$NFTSET_POLICY_CIDR"\; flags interval\; auto-merge\; }
+    NftEmit "add set ${NFT_TABLE} ${NFTSET_LOCAL_IP} { type ${NFTSET_LOCAL_IP_TYPE}; policy ${NFTSET_POLICY_CIDR}; flags interval; auto-merge; }"
+    NftEmit "add set ${NFT_TABLE} ${NFTSET_ALLOWED_HOSTS} { type ${NFTSET_ALLOWED_HOSTS_TYPE}; policy ${NFTSET_POLICY_CIDR}; flags interval; auto-merge; }"
     _allowed_hosts=$(FormatNftSetElemsList "$ALLOWED_HOSTS_LIST")
     if [ -n "$_allowed_hosts" ]; then
-        $NFT_CMD add element $NFT_TABLE "$NFTSET_ALLOWED_HOSTS" { "$_allowed_hosts" }
+        NftEmit "add element ${NFT_TABLE} ${NFTSET_ALLOWED_HOSTS} { ${_allowed_hosts} }"
     fi
-    $NFT_CMD add set $NFT_TABLE "$NFTSET_BYPASS_IP" { type "$NFTSET_BYPASS_IP_TYPE"\; size $NFTSET_MAXELEM_BYPASS_IP\; policy "$NFTSET_POLICY_CIDR"\; flags interval\; auto-merge\; }
-    $NFT_CMD add set $NFT_TABLE "$NFTSET_BYPASS_FQDN" { type "$NFTSET_BYPASS_FQDN_TYPE"\; size $NFTSET_MAXELEM_BYPASS_FQDN\; policy "$NFTSET_POLICY_DNSMASQ"\; flags dynamic,timeout\; timeout "$NFTSET_DNSMASQ_TIMEOUT"\; }
-    $NFT_CMD add set $NFT_TABLE "$NFTSET_FPROXY_LOCAL" { type "$NFTSET_FPROXY_LOCAL_TYPE"\; policy "$NFTSET_POLICY_CIDR"\; flags interval\; auto-merge\; }
+    NftEmit "add set ${NFT_TABLE} ${NFTSET_BYPASS_IP} { type ${NFTSET_BYPASS_IP_TYPE}; size ${NFTSET_MAXELEM_BYPASS_IP}; policy ${NFTSET_POLICY_CIDR}; flags interval; auto-merge; }"
+    NftEmit "add set ${NFT_TABLE} ${NFTSET_BYPASS_FQDN} { type ${NFTSET_BYPASS_FQDN_TYPE}; size ${NFTSET_MAXELEM_BYPASS_FQDN}; policy ${NFTSET_POLICY_DNSMASQ}; flags dynamic,timeout; timeout ${NFTSET_DNSMASQ_TIMEOUT}; }"
+    NftEmit "add set ${NFT_TABLE} ${NFTSET_FPROXY_LOCAL} { type ${NFTSET_FPROXY_LOCAL_TYPE}; policy ${NFTSET_POLICY_CIDR}; flags interval; auto-merge; }"
     UpdateLocalIpSets
 }
 
@@ -481,16 +493,16 @@ MakeInstanceNftSets() {
     else
         _name=".${_name}"
     fi
-    $NFT_CMD add set $NFT_TABLE "${NFTSET_CIDR}${_name}" { type "$NFTSET_CIDR_TYPE"\; size $NFTSET_MAXELEM_CIDR\; policy "$NFTSET_POLICY_CIDR"\; flags interval\; auto-merge\; }
-    $NFT_CMD add set $NFT_TABLE "${NFTSET_IP}${_name}" { type "$NFTSET_IP_TYPE"\; size $NFTSET_MAXELEM_IP\; policy "$NFTSET_POLICY_IP"\; flags dynamic\; }
-    $NFT_CMD add set $NFT_TABLE "${NFTSET_DNSMASQ}${_name}" { type "$NFTSET_DNSMASQ_TYPE"\; size $NFTSET_MAXELEM_DNSMASQ\; policy "$NFTSET_POLICY_DNSMASQ"\; flags dynamic,timeout\; timeout "$NFTSET_DNSMASQ_TIMEOUT"\; }
-    $NFT_CMD add set $NFT_TABLE "${NFTSET_ONION}${_name}" { type "$NFTSET_DNSMASQ_TYPE"\; size $NFTSET_MAXELEM_DNSMASQ\; policy "$NFTSET_POLICY_DNSMASQ"\; flags dynamic,timeout\; timeout "$NFTSET_DNSMASQ_TIMEOUT"\; }
-    $NFT_CMD add set $NFT_TABLE "${NFTSET_FPROXY}${_name}" { type "$NFTSET_FPROXY_TYPE"\; policy "$NFTSET_POLICY_CIDR"\; flags interval\; auto-merge\; }
+    NftEmit "add set ${NFT_TABLE} ${NFTSET_CIDR}${_name} { type ${NFTSET_CIDR_TYPE}; size ${NFTSET_MAXELEM_CIDR}; policy ${NFTSET_POLICY_CIDR}; flags interval; auto-merge; }"
+    NftEmit "add set ${NFT_TABLE} ${NFTSET_IP}${_name} { type ${NFTSET_IP_TYPE}; size ${NFTSET_MAXELEM_IP}; policy ${NFTSET_POLICY_IP}; flags dynamic; }"
+    NftEmit "add set ${NFT_TABLE} ${NFTSET_DNSMASQ}${_name} { type ${NFTSET_DNSMASQ_TYPE}; size ${NFTSET_MAXELEM_DNSMASQ}; policy ${NFTSET_POLICY_DNSMASQ}; flags dynamic,timeout; timeout ${NFTSET_DNSMASQ_TIMEOUT}; }"
+    NftEmit "add set ${NFT_TABLE} ${NFTSET_ONION}${_name} { type ${NFTSET_DNSMASQ_TYPE}; size ${NFTSET_MAXELEM_DNSMASQ}; policy ${NFTSET_POLICY_DNSMASQ}; flags dynamic,timeout; timeout ${NFTSET_DNSMASQ_TIMEOUT}; }"
+    NftEmit "add set ${NFT_TABLE} ${NFTSET_FPROXY}${_name} { type ${NFTSET_FPROXY_TYPE}; policy ${NFTSET_POLICY_CIDR}; flags interval; auto-merge; }"
     _fproxy_hosts=$(FormatNftSetElemsList "$_fproxy_list")
     if [ -n "$_fproxy_hosts" ]; then
-        $NFT_CMD add element $NFT_TABLE "${NFTSET_FPROXY}${_name}" { "$_fproxy_hosts" }
+        NftEmit "add element ${NFT_TABLE} ${NFTSET_FPROXY}${_name} { ${_fproxy_hosts} }"
     fi
-    $NFT_CMD add set $NFT_TABLE "${NFTSET_BLLIST_PROXY}${_name}" { type "$NFTSET_BLLIST_PROXY_TYPE"\; policy "$NFTSET_POLICY_IP"\; flags dynamic\; }
+    NftEmit "add set ${NFT_TABLE} ${NFTSET_BLLIST_PROXY}${_name} { type ${NFTSET_BLLIST_PROXY_TYPE}; policy ${NFTSET_POLICY_IP}; flags dynamic; }"
 }
 
 AddInstancesNftSets() {
@@ -654,10 +666,12 @@ DeleteNftRules() {
 }
 
 SetNetConfig() {
-    $NFT_CMD add table $NFT_TABLE
+    NftBatchBegin || return 1
+    NftEmit "add table ${NFT_TABLE}"
     AddBaseNftSets
     AddInstancesNftSets
     AddNftRules
+    NftBatchCommit
 }
 
 DropNetConfig() {

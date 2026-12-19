@@ -116,7 +116,12 @@ case "$1" in
         exit $?
     ;;
     -f)
-        cat "$2" >> "$RUAB_ROOT/tmp/applied"
+        if [ "$2" = "-" ]; then
+            cat >> "$RUAB_ROOT/tmp/applied"
+        else
+            cat "$2" >> "$RUAB_ROOT/tmp/applied"
+            grep -q '^add table ' "$2" && : > "$RUAB_ROOT/tmp/nft_running"
+        fi
         if [ -f "$RUAB_ROOT/tmp/nft_fail" ]; then
             case "$2" in
                 *ruantiblock.ip*)
@@ -605,6 +610,7 @@ EOF
     -f)
         if [ "$2" != "-" ]; then
             cat "$2" >> "$RUAB_ROOT/tmp/applied"
+            grep -q '^add table ' "$2" && : > "$RUAB_ROOT/tmp/nft_running"
         else
             cat >> "$RUAB_ROOT/tmp/applied"
         fi
@@ -707,6 +713,25 @@ grep -q 'nft delete table inet ruab_bootguard' "{self.shell_root}/tmp/bg_nft.log
 
         updated = self.run_cli("update")
         self.assertEqual(updated.returncode, 0, updated.stderr)
+
+    def test_start_batches_nft_setup_atomically_with_performance_policy(self):
+        conf = self.root / "etc/ruantiblock/ruantiblock.conf"
+        conf.write_text(
+            conf.read_text() + "PROXY_MODE=3\nT_PROXY_TYPE=1\nT_PROXY_PORT_TCP=1100\n",
+            newline="\n",
+        )
+        (self.root / "tmp/nft_running").unlink(missing_ok=True)
+
+        started = self.run_cli("start")
+
+        self.assertEqual(started.returncode, 0, started.stderr)
+        # No per-rule `nft add ...` forks during start; all batched into one `nft -f` file
+        nft_lines = self.log("nft.log").splitlines()
+        self.assertFalse(any(line.startswith("nft add ") for line in nft_lines), nft_lines)
+        applied = self.log("applied")
+        self.assertIn("add table ip r", applied)
+        self.assertIn("policy performance;", applied)
+        self.assertIn("tproxy to :1100", applied)
 
 
 if __name__ == "__main__":

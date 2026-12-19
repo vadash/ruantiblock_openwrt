@@ -20,6 +20,33 @@ case "$ALLOWED_HOSTS_MODE" in
     ;;
 esac
 
+NFT_BATCH_FILE=""
+
+NftBatchBegin() {
+    NFT_BATCH_FILE=$(mktemp "${TMPDIR:-/tmp}/ruab-nft-batch.XXXXXX") || return 1
+}
+
+NftBatchCommit() {
+    local _rc=0
+    if [ -n "$NFT_BATCH_FILE" ]; then
+        if [ -s "$NFT_BATCH_FILE" ]; then
+            $NFT_CMD -f "$NFT_BATCH_FILE"
+            _rc=$?
+        fi
+        rm -f "$NFT_BATCH_FILE"
+        NFT_BATCH_FILE=""
+    fi
+    return $_rc
+}
+
+NftEmit() {
+    if [ -n "$NFT_BATCH_FILE" ]; then
+        printf '%s\n' "$*" >> "$NFT_BATCH_FILE"
+    else
+        printf '%s\n' "$*" | $NFT_CMD -f -
+    fi
+}
+
 NftCmdWrapper() {
     local _i=0 _attempts=10 _return_code=1
     while [ $_i -lt $_attempts ]
@@ -102,28 +129,28 @@ NftRouteStatus() {
 }
 
 NftAddBaseChains() {
-    local _chain_prio_first=$1 _chain_prio_local=$2 _chain_prio_fproxy=$3
-    $NFT_CMD add chain $NFT_TABLE "$NFT_LOCAL_CLIENTS_CHAIN" { type route hook output priority ${_chain_prio_local}\; policy accept\; }
-    $NFT_CMD add chain $NFT_TABLE "$NFT_BLLIST_CHAIN"
-    $NFT_CMD add chain $NFT_TABLE "$NFT_FPROXY_CHAIN" { type filter hook prerouting priority ${_chain_prio_fproxy}\; policy accept\; }
-    $NFT_CMD add chain $NFT_TABLE "$NFT_ALLOWED_HOSTS_CHAIN" { type filter hook prerouting priority ${_chain_prio_first}\; policy accept\; }
-    NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_FPROXY_CHAIN" meta iif lo return
-    NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_FPROXY_CHAIN" ip daddr "@${NFTSET_FPROXY_LOCAL}" return
-    NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_ALLOWED_HOSTS_CHAIN" meta iif lo return
+    local _chain_prio_first=$1 _chain_prio_local=$2 _chain_prio_fproxy=$3 _set
+    NftEmit "add chain ${NFT_TABLE} ${NFT_LOCAL_CLIENTS_CHAIN} { type route hook output priority ${_chain_prio_local}; policy accept; }"
+    NftEmit "add chain ${NFT_TABLE} ${NFT_BLLIST_CHAIN}"
+    NftEmit "add chain ${NFT_TABLE} ${NFT_FPROXY_CHAIN} { type filter hook prerouting priority ${_chain_prio_fproxy}; policy accept; }"
+    NftEmit "add chain ${NFT_TABLE} ${NFT_ALLOWED_HOSTS_CHAIN} { type filter hook prerouting priority ${_chain_prio_first}; policy accept; }"
+    NftEmit "add rule ${NFT_TABLE} ${NFT_FPROXY_CHAIN} meta iif lo return"
+    NftEmit "add rule ${NFT_TABLE} ${NFT_FPROXY_CHAIN} ip daddr @${NFTSET_FPROXY_LOCAL} return"
+    NftEmit "add rule ${NFT_TABLE} ${NFT_ALLOWED_HOSTS_CHAIN} meta iif lo return"
     if [ "$IGNORE_LOCAL_IP" = "1" ]; then
-        NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_ALLOWED_HOSTS_CHAIN" ip daddr "@${NFTSET_LOCAL_IP}" return
+        NftEmit "add rule ${NFT_TABLE} ${NFT_ALLOWED_HOSTS_CHAIN} ip daddr @${NFTSET_LOCAL_IP} return"
     fi
-    NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_ALLOWED_HOSTS_CHAIN" "$NFT_ALLOWED_HOSTS_PATTERN"
+    NftEmit "add rule ${NFT_TABLE} ${NFT_ALLOWED_HOSTS_CHAIN} ${NFT_ALLOWED_HOSTS_PATTERN}"
     if [ "$BYPASS_MODE" = "1" ]; then
         for _set in "$NFTSET_BYPASS_IP" "$NFTSET_BYPASS_FQDN"
         do
-            NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_BLLIST_CHAIN" ip daddr "@${_set}" counter accept
+            NftEmit "add rule ${NFT_TABLE} ${NFT_BLLIST_CHAIN} ip daddr @${_set} counter accept"
         done
     fi
 }
 
 NftAddLocalClientsRule() {
-    NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_LOCAL_CLIENTS_CHAIN" jump "$NFT_BLLIST_CHAIN"
+    NftEmit "add rule ${NFT_TABLE} ${NFT_LOCAL_CLIENTS_CHAIN} jump ${NFT_BLLIST_CHAIN}"
 }
 
 NftDeleteBaseChains() {
@@ -135,9 +162,9 @@ NftDeleteBaseChains() {
 
 NftAddActionChains() {
     local _chain_prio_action=$1
-    $NFT_CMD add chain $NFT_TABLE "$NFT_ACTION_FILTER_CHAIN" { type filter hook prerouting priority ${_chain_prio_action}\; policy accept\; }
-    $NFT_CMD add chain $NFT_TABLE "$NFT_ACTION_NAT_CHAIN" { type nat hook prerouting priority ${_chain_prio_action}\; policy accept\; }
-    $NFT_CMD add chain $NFT_TABLE "$NFT_ACTION_NAT_LOCAL_CHAIN" { type nat hook output priority ${_chain_prio_action}\; policy accept\; }
+    NftEmit "add chain ${NFT_TABLE} ${NFT_ACTION_FILTER_CHAIN} { type filter hook prerouting priority ${_chain_prio_action}; policy accept; }"
+    NftEmit "add chain ${NFT_TABLE} ${NFT_ACTION_NAT_CHAIN} { type nat hook prerouting priority ${_chain_prio_action}; policy accept; }"
+    NftEmit "add chain ${NFT_TABLE} ${NFT_ACTION_NAT_LOCAL_CHAIN} { type nat hook output priority ${_chain_prio_action}; policy accept; }"
 }
 
 NftDeleteActionChains() {
@@ -173,52 +200,52 @@ NftInstanceAdd() {
         _nft_dnsmasq_rule_target="${NFT_MARK_CHAIN}${_name}"
     fi
 
-    $NFT_CMD add chain $NFT_TABLE "${NFT_MARK_CHAIN}${_name}"
-    $NFT_CMD add chain $NFT_TABLE "${NFT_DNSMASQ_TIMEOUT_UPDATE_CHAIN}${_name}"
-    NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "${NFT_DNSMASQ_TIMEOUT_UPDATE_CHAIN}${_name}" ct state new set update ip daddr "@${NFTSET_DNSMASQ}${_name}"
-    NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "${NFT_DNSMASQ_TIMEOUT_UPDATE_CHAIN}${_name}" jump "${NFT_MARK_CHAIN}${_name}"
+    NftEmit "add chain ${NFT_TABLE} ${NFT_MARK_CHAIN}${_name}"
+    NftEmit "add chain ${NFT_TABLE} ${NFT_DNSMASQ_TIMEOUT_UPDATE_CHAIN}${_name}"
+    NftEmit "add rule ${NFT_TABLE} ${NFT_DNSMASQ_TIMEOUT_UPDATE_CHAIN}${_name} ct state new set update ip daddr @${NFTSET_DNSMASQ}${_name}"
+    NftEmit "add rule ${NFT_TABLE} ${NFT_DNSMASQ_TIMEOUT_UPDATE_CHAIN}${_name} jump ${NFT_MARK_CHAIN}${_name}"
 
     if [ "$_proxy_mode" = "3" ]; then
         if [ "$_t_proxy_type" = "1" ]; then
-            NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_ACTION_FILTER_CHAIN" meta l4proto tcp meta mark $_pkts_mark tproxy to ":${_t_proxy_port_tcp}" comment \""$_inst"\"
+            NftEmit "add rule ${NFT_TABLE} ${NFT_ACTION_FILTER_CHAIN} meta l4proto tcp meta mark ${_pkts_mark} tproxy to :${_t_proxy_port_tcp} comment \"${_inst}\""
             if [ "$_t_proxy_allow_udp" = "1" ]; then
-                NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_ACTION_FILTER_CHAIN" meta l4proto udp meta mark $_pkts_mark tproxy to ":${_t_proxy_port_udp}" comment \""$_inst"\"
+                NftEmit "add rule ${NFT_TABLE} ${NFT_ACTION_FILTER_CHAIN} meta l4proto udp meta mark ${_pkts_mark} tproxy to :${_t_proxy_port_udp} comment \"${_inst}\""
             fi
         else
-            NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_ACTION_NAT_CHAIN" meta l4proto tcp meta mark $_pkts_mark redirect to ":${_t_proxy_port_tcp}" comment \""$_inst"\"
-            NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_ACTION_NAT_LOCAL_CHAIN" meta l4proto tcp meta mark $_pkts_mark redirect to ":${_t_proxy_port_tcp}" comment \""$_inst"\"
+            NftEmit "add rule ${NFT_TABLE} ${NFT_ACTION_NAT_CHAIN} meta l4proto tcp meta mark ${_pkts_mark} redirect to :${_t_proxy_port_tcp} comment \"${_inst}\""
+            NftEmit "add rule ${NFT_TABLE} ${NFT_ACTION_NAT_LOCAL_CHAIN} meta l4proto tcp meta mark ${_pkts_mark} redirect to :${_t_proxy_port_tcp} comment \"${_inst}\""
             if [ "$_t_proxy_allow_udp" = "1" ]; then
-                NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_ACTION_NAT_CHAIN" meta l4proto udp meta mark $_pkts_mark redirect to ":${_t_proxy_port_udp}" comment \""$_inst"\"
-                NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_ACTION_NAT_LOCAL_CHAIN" meta l4proto udp meta mark $_pkts_mark redirect to ":${_t_proxy_port_udp}" comment \""$_inst"\"
+                NftEmit "add rule ${NFT_TABLE} ${NFT_ACTION_NAT_CHAIN} meta l4proto udp meta mark ${_pkts_mark} redirect to :${_t_proxy_port_udp} comment \"${_inst}\""
+                NftEmit "add rule ${NFT_TABLE} ${NFT_ACTION_NAT_LOCAL_CHAIN} meta l4proto udp meta mark ${_pkts_mark} redirect to :${_t_proxy_port_udp} comment \"${_inst}\""
             fi
         fi
     elif [ "$_proxy_mode" != "2" ]; then
-        NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_ACTION_NAT_CHAIN" meta l4proto tcp meta mark $_pkts_mark redirect to ":${_tor_trans_port}" comment \""$_inst"\"
-        NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_ACTION_NAT_LOCAL_CHAIN" meta l4proto tcp meta mark $_pkts_mark redirect to ":${_tor_trans_port}" comment \""$_inst"\"
+        NftEmit "add rule ${NFT_TABLE} ${NFT_ACTION_NAT_CHAIN} meta l4proto tcp meta mark ${_pkts_mark} redirect to :${_tor_trans_port} comment \"${_inst}\""
+        NftEmit "add rule ${NFT_TABLE} ${NFT_ACTION_NAT_LOCAL_CHAIN} meta l4proto tcp meta mark ${_pkts_mark} redirect to :${_tor_trans_port} comment \"${_inst}\""
     fi
 
-    NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "${NFT_MARK_CHAIN}${_name}" mark set $_pkts_mark
+    NftEmit "add rule ${NFT_TABLE} ${NFT_MARK_CHAIN}${_name} mark set ${_pkts_mark}"
     if [ "$_proxy_mode" != "2" -a "$_proxy_mode" != "3" ]; then
-        NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_BLLIST_CHAIN" ip daddr "@${NFTSET_ONION}${_name}" counter goto "${NFT_MARK_CHAIN}${_name}" comment \""$_inst"\"
+        NftEmit "add rule ${NFT_TABLE} ${NFT_BLLIST_CHAIN} ip daddr @${NFTSET_ONION}${_name} counter goto ${NFT_MARK_CHAIN}${_name} comment \"${_inst}\""
     fi
     if [ "$_enable_fproxy" = "1" ]; then
-        NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_FPROXY_CHAIN" ip saddr "@${NFTSET_FPROXY}${_name}" counter goto "${NFT_MARK_CHAIN}${_name}" comment \""$_inst"\"
+        NftEmit "add rule ${NFT_TABLE} ${NFT_FPROXY_CHAIN} ip saddr @${NFTSET_FPROXY}${_name} counter goto ${NFT_MARK_CHAIN}${_name} comment \"${_inst}\""
     fi
 
     for _set in "${NFTSET_CIDR}${_name}" "${NFTSET_IP}${_name}"
     do
-        NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_BLLIST_CHAIN" ip daddr "@${_set}" counter goto "${NFT_MARK_CHAIN}${_name}" comment \""$_inst"\"
+        NftEmit "add rule ${NFT_TABLE} ${NFT_BLLIST_CHAIN} ip daddr @${_set} counter goto ${NFT_MARK_CHAIN}${_name} comment \"${_inst}\""
     done
-    NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_BLLIST_CHAIN" ip daddr "@${NFTSET_DNSMASQ}${_name}" counter goto "$_nft_dnsmasq_rule_target" comment \""$_inst"\"
+    NftEmit "add rule ${NFT_TABLE} ${NFT_BLLIST_CHAIN} ip daddr @${NFTSET_DNSMASQ}${_name} counter goto ${_nft_dnsmasq_rule_target} comment \"${_inst}\""
 
     if [ "$_proxy_mode" = "2" ]; then
         NftRouteAdd vpn $_route_table_id $_pkts_mark "$_if_vpn" "$_vpn_gw_ip"
-    elif  [ "$_proxy_mode" = "3" -a "$_t_proxy_type" = "1" ]; then
+    elif [ "$_proxy_mode" = "3" -a "$_t_proxy_type" = "1" ]; then
         NftRouteAdd lo $_route_table_id $_pkts_mark
     fi
 
     if [ "$_enable_bllist_proxy" = "1" ]; then
-        NftCmdWrapper $NFT_CMD add rule $NFT_TABLE "$NFT_LOCAL_CLIENTS_CHAIN" ip daddr "@${NFTSET_BLLIST_PROXY}${_name}" counter goto "${NFT_MARK_CHAIN}${_name}" comment \""$_inst"\"
+        NftEmit "add rule ${NFT_TABLE} ${NFT_LOCAL_CLIENTS_CHAIN} ip daddr @${NFTSET_BLLIST_PROXY}${_name} counter goto ${NFT_MARK_CHAIN}${_name} comment \"${_inst}\""
     fi
 }
 
