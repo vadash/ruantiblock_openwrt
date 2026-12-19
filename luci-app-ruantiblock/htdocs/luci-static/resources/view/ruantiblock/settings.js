@@ -212,12 +212,6 @@ return view.extend({
 			_('Apply proxy rules to router application traffic'));
 		o.rmempty = false;
 
-		// NFTSET_CLEAR_SETS
-		o = s.taboption('general_tab', form.Flag, 'nftset_clear_sets',
-			_('Clean up nftsets before updating blacklist'));
-		o.description = _('Reduces RAM consumption during update');
-		o.rmempty = false;
-
 		// ALLOWED_HOSTS_MODE
 		o = s.taboption('general_tab', form.ListValue, 'allowed_hosts_mode',
 			_('Host filter'));
