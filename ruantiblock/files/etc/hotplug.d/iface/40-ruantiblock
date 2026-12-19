@@ -58,7 +58,12 @@ if [ "$ACTION" = "ifup" ]; then
             logger -p "user.debug" -t "ruantiblock-hotplug-script" "IF_VPN_CURRENT=${IF_VPN_CURRENT} ACTION=\"${ACTION}\" DEVICE=${DEVICE} INTERFACE=${INTERFACE}"
         fi
 
-        sleep 5
-        $RUAB_CMD reload
+        _i=0
+        while [ $_i -lt 5 ]; do
+            ip -4 addr show dev "$DEVICE" 2>/dev/null | grep -q 'inet ' && break
+            _i=$(($_i + 1))
+            sleep 1
+        done
+        $RUAB_CMD reload-routes
     fi
 fi

@@ -733,6 +733,31 @@ grep -q 'nft delete table inet ruab_bootguard' "{self.shell_root}/tmp/bg_nft.log
         self.assertIn("policy performance;", applied)
         self.assertIn("tproxy to :1100", applied)
 
+    def test_reload_routes_refreshes_routes_without_deleting_nft_chains(self):
+        (self.root / "tmp/nft_running").write_text("")
+        ip_bin = self.root / "bin/ip"
+        ip_bin.write_text(
+            """#!/bin/sh
+printf 'ip %s\\n' "$*" >> "$RUAB_ROOT/tmp/ip.log"
+[ "$1 $2" = "-4 addr" ] && printf '    inet 192.0.2.1/24 scope global eth0\\n'
+exit 0
+""",
+            newline="\n",
+        )
+        ip_bin.chmod(0o755)
+        conf = self.root / "etc/ruantiblock/ruantiblock.conf"
+        conf.write_text(
+            conf.read_text() + "PROXY_MODE=3\nT_PROXY_TYPE=1\nT_PROXY_PORT_TCP=1100\n",
+            newline="\n",
+        )
+
+        reloaded = self.run_cli("reload-routes")
+
+        self.assertEqual(reloaded.returncode, 0, reloaded.stderr)
+        self.assertNotIn("delete chain", self.log("nft.log"))
+        self.assertIn("ip rule add fwmark 8 table 201 priority 1000", self.log("ip.log"))
+        self.assertIn("ip route add local default dev lo table 201", self.log("ip.log"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -61,10 +61,10 @@ Main() {
             if [ "$VPN_IFACES_STATUS" = "1" ]; then
 
                 if [ $DEBUG -ge 1 ]; then
-                    echo "  ruab_route_check.Main: ${APP_EXEC} reload" >&2
-                    logger -p "user.debug" -t "ruantiblock" "ruab_route_check.Main: ${APP_EXEC} reload"
+                    echo "  ruab_route_check.Main: ${APP_EXEC} reload-routes" >&2
+                    logger -p "user.debug" -t "ruantiblock" "ruab_route_check.Main: ${APP_EXEC} reload-routes"
                 fi
-                $APP_EXEC reload
+                $APP_EXEC reload-routes
             fi
         fi
         sleep 10

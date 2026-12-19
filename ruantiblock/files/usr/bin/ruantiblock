@@ -337,13 +337,14 @@ fi
 
 Help() {
 cat << EOF
- Usage: ${APP_NAME} start|force-start|stop|destroy|restart|reload|update|force-update|blacklist-files|status|raw-status|html-info|help
+ Usage: ${APP_NAME} start|force-start|stop|destroy|restart|reload|reload-routes|update|force-update|blacklist-files|status|raw-status|html-info|help
         start : Start
         force-start : Removing the PID-file before running
         stop : Stop
         destroy : Stop, remove nft table and clear all data files
         restart : Restart
         reload : Renew nftables configuration
+        reload-routes : Refresh VPN/tproxy routing tables and local IP sets without recreating nft rules
         update : Update blacklist
         force-update : Force update blacklist
         blacklist-files : Create ${IP_DATA_FILE}, ${IP_DATA_FILE_USER_INSTANCES}, ${DNSMASQ_DATA_FILE}, ${DNSMASQ_DATA_FILE_USER_INSTANCES}, ${IP_DATA_FILE_BYPASS}, ${DNSMASQ_DATA_FILE_BYPASS} (without network functions)
@@ -1340,6 +1341,47 @@ Stop() {
     return $_return_code
 }
 
+ReloadRoutes() {
+    local _i=0 _attempts=60 _pkts_mark=$PKTS_MARK_START _inst
+    local _vpn_route_table_id=$VPN_ROUTE_TABLE_ID_START _tproxy_route_table_id=$TPROXY_ROUTE_TABLE_ID_START
+    if CheckStatus; then
+        MakeToken
+        while IsPidFileActive "$START_PID_FILE"
+        do
+            if [ $_i -ge $_attempts ]; then
+                return 1
+            fi
+            _i=$(($_i + 1))
+            sleep 1
+        done
+        echo " ${NAME} reload-routes..."
+        for _inst in $USER_INSTANCES_ALL_FNAMES
+        do
+            IncludeUserInstanceVars "$_inst"
+            _pkts_mark=$(($_pkts_mark + 1))
+            if [ "${U_PROXY_MODE:=$INSTANCES_DEF_PROXY_MODE}" = "2" ]; then
+                _vpn_route_table_id=$(($_vpn_route_table_id + 1))
+                NftRouteAdd vpn $_vpn_route_table_id $_pkts_mark "${U_IF_VPN:=$INSTANCES_DEF_IF_VPN}" "$U_VPN_GW_IP"
+            elif [ "$U_PROXY_MODE" = "3" -a "${U_T_PROXY_TYPE:=$INSTANCES_DEF_T_PROXY_TYPE}" = "1" ]; then
+                _tproxy_route_table_id=$(($_tproxy_route_table_id + 1))
+                NftRouteAdd lo $_tproxy_route_table_id $_pkts_mark
+            fi
+            ClearUserInstanceVars
+        done
+        if [ "${PROXY_MODE:=$INSTANCES_DEF_PROXY_MODE}" = "2" ]; then
+            NftRouteAdd vpn $VPN_ROUTE_TABLE_ID_START $PKTS_MARK_START "${IF_VPN:=$INSTANCES_DEF_IF_VPN}" "$VPN_GW_IP"
+        elif [ "$PROXY_MODE" = "3" -a "${T_PROXY_TYPE:=$INSTANCES_DEF_T_PROXY_TYPE}" = "1" ]; then
+            NftRouteAdd lo $TPROXY_ROUTE_TABLE_ID_START $PKTS_MARK_START
+        fi
+        UpdateLocalIpSets
+        FlushConntrack
+        MakeToken
+    else
+        echo " ${NAME} does not running" >&2
+        return 1
+    fi
+}
+
 Reload() {
     local _i=0 _attempts=60
     if CheckStatus; then
@@ -1366,7 +1408,7 @@ Reload() {
 
         echo " ${NAME} reload..."
         DeleteNftRules > /dev/null 2>&1
-        AddNftRules > /dev/null 2>&1
+        NftBatchBegin && AddNftRules > /dev/null 2>&1 && NftBatchCommit > /dev/null 2>&1
         UpdateLocalIpSets
         MakeToken
     else
@@ -1476,6 +1518,12 @@ case "$1" in
     reload)
         Init
         Reload
+        return_code=$?
+        StatusOutput
+    ;;
+    reload-routes)
+        Init
+        ReloadRoutes
         return_code=$?
         StatusOutput
     ;;
