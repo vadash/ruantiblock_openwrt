@@ -23,7 +23,7 @@ USER_ENTRIES_STATUS_FILE="${USER_ENTRIES_STATUS_FILE:-${DATA_DIR}/user_entries_s
 PAYLOAD_KEYS="ruantiblock.ip ruantiblock_bypass.ip ruantiblock_user_instances.ip 00-ruantiblock_bypass.dnsmasq 01-ruantiblock_user_instances.dnsmasq 02-ruantiblock.dnsmasq update_status user_entries_status"
 
 warn() {
-    echo " Warning: list cache $1" >&2
+    echo " Warning: list snapshot: $1" >&2
 }
 
 payload_member() {
@@ -62,7 +62,8 @@ input_paths() {
         printf '%s\n' "${RUAB_ROOT}/usr/share/ruantiblock/blacklist_sources"
     fi
     if [ -d "${RUAB_ROOT}/usr/libexec/ruantiblock" ]; then
-        for _file in "${RUAB_ROOT}/usr/libexec/ruantiblock"/*parser*
+        for _file in "${RUAB_ROOT}/usr/libexec/ruantiblock"/*parser* \
+            "${RUAB_ROOT}/usr/libexec/ruantiblock/ruab_ipv4.awk" "${RUAB_ROOT}/usr/libexec/ruantiblock/ruab_download"
         do
             [ -f "$_file" ] && printf '%s\n' "$_file"
         done
@@ -306,7 +307,7 @@ cache_replacement_needed() {
 
 save_cache() {
     [ ! -d "$CACHE_FILE" ] || {
-        warn "cache path is not a regular file"
+        warn "path is not a regular file"
         return 1
     }
     local _archive _fingerprint _directory _return_code
@@ -328,11 +329,11 @@ save_cache() {
         fi
     fi
     mkdir -p "$CACHE_DIR" || {
-        warn "cache directory is unwritable"
+        warn "directory is unwritable"
         return 1
     }
     _archive=$(mktemp "${CACHE_DIR}/.lists.tar.gz.XXXXXX") || {
-        warn "cache directory is unwritable"
+        warn "directory is unwritable"
         return 1
     }
     if capture_archive "$_archive" "$_fingerprint"; then

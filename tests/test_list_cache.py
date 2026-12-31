@@ -337,6 +337,18 @@ set -- save
             self.assertEqual(saved.returncode, 0, saved.stderr)
             self.assertNotEqual(self.cache.read_bytes(), original)
 
+    def test_processing_helper_change_rejects_snapshot_without_replacing_runtime(self):
+        helper = self.root / "usr/libexec/ruantiblock/ruab_ipv4.awk"
+        helper.write_text("function ipv4(s) { return 1 }\n")
+        self.assertEqual(self.run_cache("save").returncode, 0)
+        helper.write_text("function ipv4(s) { return 0 }\n")
+        runtime = self.root / "var/ruantiblock/ruantiblock.ip"
+        runtime.write_text("current routing list\n")
+        rejected = self.run_cache("restore")
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertIn("incompatible", rejected.stderr)
+        self.assertEqual(runtime.read_text(), "current routing list\n")
+
     def test_partial_restore_failure_preserves_previous_runtime_files(self):
         self.assertEqual(self.run_cache("save").returncode, 0)
         self.write_payload(

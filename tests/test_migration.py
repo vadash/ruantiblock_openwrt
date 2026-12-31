@@ -27,7 +27,7 @@ class MigrationTests(unittest.TestCase):
         self.archive = self.inputs / 'cache/lists.tar.gz'
         for folder in (self.root / 'tmp', self.config.parent, self.inputs / 'user_lists', self.data, self.dns, self.helpers):
             folder.mkdir(parents=True)
-        for name in ('ruab_list_cache', 'ruab_migrate'):
+        for name in ('ruab_list_cache', 'ruab_migrate', 'ruab_ipv4.awk'):
             shutil.copy(HELPERS / name, self.helpers / name)
         config = """config main 'config'
  option proxy_mode '3'

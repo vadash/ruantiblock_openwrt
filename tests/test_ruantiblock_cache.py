@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -98,6 +99,7 @@ class RuantiblockCacheTests(unittest.TestCase):
         parser = self.helper.with_name("ruab_parser_user_entries")
         shutil.copy2(HELPER.with_name(parser.name), parser)
         shutil.copy2(HELPER.with_name("ruab_download"), self.helper.parent)
+        shutil.copy2(HELPER.with_name("ruab_ipv4.awk"), self.helper.parent)
         for path in (self.main, self.helper, parser):
             path.chmod(0o755)
 
@@ -252,6 +254,35 @@ exit 1
         self.assertNotEqual(failed.returncode, 0)
         self.assertEqual(failed.stdout.strip(), '{"status":"error"}')
         self.assertIn('Cannot read counters', self.log('logger.log'))
+
+    def test_stats_report_set_errors_without_partial_json(self):
+        nft = self.root / 'bin/nft'
+        nft.write_text('''#!/bin/sh
+if [ "$*" = '-j list set ip r bd' ]; then
+    echo 'Cannot read bypass addresses' >&2
+    exit 1
+fi
+echo '{"nftables":[]}'
+''', newline='\n')
+        result = self.run_cli('html-info')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(json.loads(result.stdout), {'status': 'error'})
+        self.assertIn('Cannot read bypass addresses', self.log('logger.log'))
+
+    def test_failed_background_update_visible_without_logging_and_cleared_after_success(self):
+        self.configure('ENABLE_LOGGING=0\nENTRIES_REMOTE=https://example.invalid/missing')
+        (self.root / 'tmp/nft_running').touch()
+        nft = self.root / 'bin/nft'
+        nft.write_text('#!/bin/sh\necho \'{"nftables":[]}\'\n', newline='\n')
+        self.assertNotEqual(self.run_cli('update').returncode, 0)
+        failed = json.loads(self.run_cli('html-info').stdout)
+        self.assertIn('example.invalid/missing', ' '.join(failed['update_messages']))
+        self.assertEqual(self.log('logger.log'), '')
+        (self.root / 'tmp/missing').write_text('example.org\n')
+        self.assertEqual(self.run_cli('update').returncode, 0)
+        recovered = json.loads(self.run_cli('html-info').stdout)
+        self.assertEqual(recovered['update_messages'], [])
+        self.assertEqual(recovered['user_entries'][1]['fqdn'], 1)
 
     def test_start_restores_and_applies_snapshot_without_network_download(self):
         self.assertEqual(self.run_helper("save").returncode, 0)

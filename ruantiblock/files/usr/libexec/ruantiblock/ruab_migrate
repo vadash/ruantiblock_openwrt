@@ -15,7 +15,9 @@ fail() {
 
 convert_config() {
     cp -p "$config" "$stage/config"
-    awk -v dir="$stage" '
+    # The preinstall hook supplies this before the new helper files exist.
+    if [ -z "${ipv4_check:-}" ]; then ipv4_check=$(cat "$root/usr/libexec/ruantiblock/ruab_ipv4.awk"); fi
+    awk -v dir="$stage" "$ipv4_check"'
     function reject(msg) {
         print "Incompatible ruantiblock config: " msg > "/dev/stderr"
         bad = 1
@@ -28,12 +30,11 @@ convert_config() {
         return v+0
     }
     function emit(k,v) { printf "\toption %s \047%s\047\n", k,v }
-    function devices(values,kind,active, a,n,i,j,b,ip) {
+    function devices(values,kind,active, a,n,i,ip) {
         n = split(values,a," ")
         for (i=1;i<=n;i++) {
             ip = a[i]
-            if (split(ip,b,/[.]/) != 4) reject(ip)
-            for (j=1;j<=4;j++) if (b[j] !~ /^(0|[1-9][0-9]*)$/ || b[j]+0 > 255) reject(ip)
+            if (!ipv4(ip)) reject(ip)
             if (active && (ip in policy) && policy[ip] != kind) reject("conflicting device " ip)
             if (active) policy[ip] = kind
             if (!seen[kind,ip]++) printf "\tlist %s_list \047%s\047\n", kind,ip

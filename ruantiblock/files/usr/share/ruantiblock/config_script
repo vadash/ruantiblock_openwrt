@@ -36,9 +36,9 @@ case "$DNSMASQ_CONFDIR" in
     /*) ;;
     *) Error 'Expected an absolute dnsmasq directory'; return 1 ;;
 esac
-printf '%s\n' "$DIRECT_LIST" "$FPROXY_LIST" | awk '
-    { for (i=1;i<=NF;i++) {
-        if (split($i,a,"[.]") != 4) exit 1
-        for (j=1;j<=4;j++) if (a[j] !~ /^(0|[1-9][0-9]*)$/ || a[j]+0>255) exit 1
-    } }
-' || { Error 'Device lists require individual IPv4 addresses'; return 1; }
+if [ -n "$DIRECT_LIST$FPROXY_LIST" ]; then
+    ipv4_check=$(cat "$MODULES_DIR/ruab_ipv4.awk") || return 1
+    printf '%s\n' "$DIRECT_LIST" "$FPROXY_LIST" | awk "$ipv4_check"'
+        { for (i=1;i<=NF;i++) if (!ipv4($i)) exit 1 }
+    ' || { Error 'Device lists require individual IPv4 addresses'; return 1; }
+fi

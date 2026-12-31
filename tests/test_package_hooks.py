@@ -81,8 +81,9 @@ printf 'cron:%s\\n' "$1" >> "$PREFIX/tmp/calls"
         )
         self.assertIsNotNone(match, f"missing {name} maintainer hook")
         body = match.group(1).replace("$$", "$")
-        migration = "files/usr/libexec/ruantiblock/ruab_migrate"
-        body = body.replace(f"$(file <./{migration})", (ROOT / "ruantiblock" / migration).read_text())
+        for name in ("ruab_migrate", "ruab_ipv4.awk"):
+            source = f"files/usr/libexec/ruantiblock/{name}"
+            body = body.replace(f"$(file <./{source})", (ROOT / "ruantiblock" / source).read_text())
         script = self.prefix / "tmp" / name
         script.write_text(body)
         script.chmod(0o755)

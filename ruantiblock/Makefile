@@ -56,6 +56,7 @@ define Package/$(PKG_NAME)/install
 	$(INSTALL_BIN) ./files/usr/libexec/ruantiblock/ruab_list_cache $(1)/usr/libexec/ruantiblock/ruab_list_cache
 	$(INSTALL_BIN) ./files/usr/libexec/ruantiblock/ruab_parser_user_entries $(1)/usr/libexec/ruantiblock/ruab_parser_user_entries
 	$(INSTALL_DATA) ./files/usr/libexec/ruantiblock/ruab_download $(1)/usr/libexec/ruantiblock/ruab_download
+	$(INSTALL_DATA) ./files/usr/libexec/ruantiblock/ruab_ipv4.awk $(1)/usr/libexec/ruantiblock/ruab_ipv4.awk
 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
 	$(INSTALL_DATA) ./files/lib/upgrade/keep.d/ruantiblock $(1)/lib/upgrade/keep.d/ruantiblock
 	$(INSTALL_DIR) $(1)/usr/bin
@@ -87,6 +88,7 @@ if [ "$$1" = "upgrade" ]; then
 	# The v2 default_prerm already stopped the service before this hook.
 	case "$$2" in 2.*) RUNNING=$$ENABLED ;; esac
 	if ! RUAB_ROOT="$$PREFIX" sh -s prepare <<'RUAB_MIGRATION'
+ipv4_check='$(file <./files/usr/libexec/ruantiblock/ruab_ipv4.awk)'
 $(file <./files/usr/libexec/ruantiblock/ruab_migrate)
 RUAB_MIGRATION
 	then

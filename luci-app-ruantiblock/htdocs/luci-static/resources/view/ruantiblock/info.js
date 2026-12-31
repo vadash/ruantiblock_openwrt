@@ -69,6 +69,11 @@ function statistics(data) {
 		throw new Error(_('Unexpected service response.'));
 
 	const result = E('div');
+	if (data.update_messages && data.update_messages.length) {
+		const messages = E('pre', { 'class': 'alert-message warning' });
+		messages.textContent = data.update_messages.join('\n');
+		result.append(messages);
+	}
 	const update = data.last_blacklist_update;
 	const rows = [];
 	if (update.status) {

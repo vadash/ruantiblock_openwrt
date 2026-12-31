@@ -1,13 +1,22 @@
+InfoError() {
+    Error "Cannot read routing statistics: $1"
+    printf '{"status":"error"}\n'
+    return 1
+}
+
 Info() {
-    local rules tables
+    local rules tables dns bypass
     if ! rules=$(NftListBllistChainJson 2>&1); then
         if tables=$("$NFT_CMD" list tables ip) && ! printf '%s\n' "$tables" | grep -Fxq "table $NFT_TABLE"; then
             printf '{"status":"disabled"}\n'
             return 0
         fi
-        Error "Cannot read routing statistics: $rules"
-        printf '{"status":"error"}\n'
+        InfoError "$rules"
         return 1
+    fi
+    dns=$("$NFT_CMD" -j list set $NFT_TABLE d 2>&1) || { InfoError "$dns"; return 1; }
+    if [ "$BYPASS_MODE" = 1 ]; then
+        bypass=$("$NFT_CMD" -j list set $NFT_TABLE bd 2>&1) || { InfoError "$bypass"; return 1; }
     fi
     printf '{"status":"enabled","rules":%s,"last_blacklist_update":' "$rules"
     if [ -s "$UPDATE_STATUS_FILE" ]; then
@@ -18,24 +27,32 @@ Info() {
     else
         printf '{"status":false}'
     fi
-    printf ',"user_entries":['
-    if [ -s "$USER_ENTRIES_STATUS_FILE" ]; then
-        LC_ALL=C awk 'NF == 4 && $4 !~ /[[:cntrl:]]/ {
-            id = ""
-            for (i = 1; i <= length($4); i++) {
-                c = substr($4, i, 1)
-                if (c == "\"" || c == "\\") id = id "\\"
-                id = id c
+    LC_ALL=C awk -v status="$USER_ENTRIES_STATUS_FILE" -v messages="$DATA_DIR/update_messages" '
+        function escape(text,    i,c,out) {
+            gsub(/[[:cntrl:]]/, " ", text)
+            for (i=1; i<=length(text); i++) {
+                c = substr(text,i,1)
+                if (c == "\"" || c == "\\") out = out "\\"
+                out = out c
             }
-            printf "%s{\"id\":\"%s\",\"cidr\":%d,\"ip\":%d,\"fqdn\":%d}", sep,id,$1,$2,$3
-            sep = ","
-        }' "$USER_ENTRIES_STATUS_FILE"
-    fi
-    printf '],"dnsmasq":'
-    "$NFT_CMD" -j list set $NFT_TABLE d || return 1
-    if [ "$BYPASS_MODE" = 1 ]; then
-        printf ',"dnsmasq_bypass":'
-        "$NFT_CMD" -j list set $NFT_TABLE bd || return 1
-    fi
+            return out
+        }
+        BEGIN {
+            printf ",\"user_entries\":["
+            while ((getline < status) > 0) {
+                if (NF != 4) continue
+                printf "%s{\"id\":\"%s\",\"cidr\":%d,\"ip\":%d,\"fqdn\":%d}", sep,escape($4),$1,$2,$3
+                sep = ","
+            }
+            printf "],\"update_messages\":["
+            sep = ""
+            while ((getline < messages) > 0) {
+                printf "%s\"%s\"", sep,escape($0)
+                sep = ","
+            }
+            printf "]"
+        }'
+    printf ',"dnsmasq":%s' "$dns"
+    if [ "$BYPASS_MODE" = 1 ]; then printf ',"dnsmasq_bypass":%s' "$bypass"; fi
     printf '}\n'
 }
