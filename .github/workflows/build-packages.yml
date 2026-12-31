@@ -191,7 +191,6 @@ jobs:
           if-no-files-found: error
 
       - name: Publish feed and instructions
-        if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -216,6 +215,7 @@ jobs:
           mkdir -p "$publish_dir/24.10"
           cp -a "$feed_dir/." "$publish_dir/24.10/"
           cp "$GITHUB_WORKSPACE/docs/index.html" "$publish_dir/index.html"
+          cp "$GITHUB_WORKSPACE/docs/index.html" "$publish_dir/24.10/index.html"
           touch "$publish_dir/.nojekyll"
           git -C "$publish_dir" config user.name 'github-actions[bot]'
           git -C "$publish_dir" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
