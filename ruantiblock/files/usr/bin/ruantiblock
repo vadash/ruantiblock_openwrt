@@ -317,6 +317,11 @@ Cleanup() {
     if [ "$live_update" = 1 ]; then RecoverLists; fi
     if [ -n "$rollback" ]; then rm -rf "$rollback"; fi
     if [ "$lock" = "$U_PID_FILE" ]; then ClearStage; fi
+    if [ -n "$messages" ]; then
+        if [ -s "$messages.tmp" ]; then cat "$messages.tmp" >&3; fi
+        mv -f "$messages.tmp" "$messages" || Error 'Cannot save update messages'
+        exec 3>&-
+    fi
     date +%s > "$TOKEN_FILE"
     rm -f "$lock" "$mutex"
 }
@@ -351,19 +356,17 @@ if ! ln "$mutex.$$" "$mutex" 2>/dev/null; then
     exit 2
 fi
 rm -f "$mutex.$$"
-proxy_active=0 publishing=0 live_update=0 dns_changed=0 rollback=''
+proxy_active=0 publishing=0 live_update=0 dns_changed=0 rollback='' messages=''
 trap Cleanup EXIT
-trap 'exit 130' INT TERM HUP
+trap 'if [ -n "$messages" ]; then echo "Update interrupted; keeping previous lists." >> "$messages.tmp"; fi; exit 130' INT TERM HUP
 rm -f "$START_PID_FILE" "$U_PID_FILE" && echo "$$" > "$lock" || exit 1
 date +%s > "$TOKEN_FILE"
 case "$1" in
     update|force-update)
         messages="$DATA_DIR/update_messages"
+        exec 3>&2
         Update "$1" 2> "$messages.tmp"
-        rc=$?
-        if [ -s "$messages.tmp" ]; then cat "$messages.tmp" >&2; fi
-        mv -f "$messages.tmp" "$messages" || Error 'Cannot save update messages'
-        exit "$rc" ;;
+        exit "$?" ;;
     blacklist-files) Update "$1" ;;
     start|force-start) Start ;;
     stop) Stop ;;

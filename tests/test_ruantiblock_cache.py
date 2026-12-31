@@ -284,6 +284,29 @@ echo '{"nftables":[]}'
         self.assertEqual(recovered['update_messages'], [])
         self.assertEqual(recovered['user_entries'][1]['fqdn'], 1)
 
+    def test_interrupted_update_replaces_stale_messages_and_preserves_lists(self):
+        self.configure('ENABLE_LOGGING=0')
+        (self.root / 'tmp/nft_running').touch()
+        nft = self.root / 'bin/nft'
+        nft.write_text('#!/bin/sh\necho \'{"nftables":[]}\'\n', newline='\n')
+        wget = self.root / 'bin/wget'
+        for signal in ('INT', 'TERM', 'HUP'):
+            with self.subTest(signal=signal):
+                self.runtime('update_messages').write_text('previous failure\n')
+                wget.write_text(f'''#!/bin/sh
+printf 'Download interrupted at native source\\n' >&2
+kill -{signal} "$(cat "$RUAB_ROOT/var/run/ruantiblock_update.pid")"
+exit 1
+''', newline='\n')
+                result = self.run_cli('update')
+                self.assertEqual(result.returncode, 130, result.stderr)
+                self.assertIn('Update interrupted', result.stderr)
+                data = json.loads(self.run_cli('html-info').stdout)
+                self.assertIn('Update interrupted', ' '.join(data['update_messages']))
+                self.assertNotIn('previous failure', data['update_messages'])
+                self.assertFalse(self.runtime('update_messages.tmp').exists())
+                self.assertEqual(self.runtime('ruantiblock.ip').read_text(), 'old-main\n')
+
     def test_start_restores_and_applies_snapshot_without_network_download(self):
         self.assertEqual(self.run_helper("save").returncode, 0)
         self.runtime("ruantiblock.ip").unlink()
