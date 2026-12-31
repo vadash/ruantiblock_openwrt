@@ -2,6 +2,7 @@
 
 set -f
 export LC_ALL=C
+. "${0%/*}/ruab_download"
 case "$1" in
     user)
         ip_out=$IP_DATA_FILE_USER_INSTANCES_TMP
@@ -34,7 +35,7 @@ normalize() {
         n=split(s,a,"#")
         return ipv4(a[1]) && (n==1 || (n==2 && a[2] ~ /^[0-9]+$/ && a[2]+0>0 && a[2]+0<=65535))
     }
-    BEGIN { if (dns!="" && !resolver(dns)) exit 1 }
+    BEGIN { if (dns!="" && !resolver(dns)) exit 10 }
     {
         sub(/\r$/, "")
         sub(/(^|[ \t]+)#.*/, "")
@@ -69,20 +70,22 @@ download() {
         http://?*|https://?*) ;;
         *) source_error "$1" 'expected HTTP or HTTPS'; return 1 ;;
     esac
-    attempt=1
-    while :; do
-        reason='download failed'
-        if "$WGET_CMD" $WGET_PARAMS "$work/$2.raw" "$1" >/dev/null 2>&1; then
-            normalize "$work/$2.raw" '' > "$work/$2" || return 1
+    RetryDownload download_once "$@"
+}
+
+download_once() {
+    local reason='download failed'
+    if "$WGET_CMD" $WGET_PARAMS "$work/$2.raw" "$1" >/dev/null 2>&1; then
+        if normalize "$work/$2.raw" '' > "$work/$2"; then
             rm -f "$work/$2.raw"
             [ ! -s "$work/$2" ] || return 0
             reason='no usable entries'
+        else
+            reason='cannot parse download'
         fi
-        source_error "$1" "$reason (attempt $attempt)"
-        [ "$attempt" -lt "${USER_ENTRIES_REMOTE_DOWNLOAD_ATTEMPTS:-3}" ] || return 1
-        attempt=$((attempt+1))
-        sleep "${USER_ENTRIES_REMOTE_DOWNLOAD_TIMEOUT:-0}" || return 1
-    done
+    fi
+    source_error "$1" "$reason (attempt $3)"
+    return 1
 }
 
 wait_batch() {
@@ -94,8 +97,14 @@ wait_batch() {
 
 [ -e "$local_file" ] || local_file=/dev/null
 default_dns=
-[ "$1" != bypass ] || default_dns=$BYPASS_ENTRIES_DNS
-normalize "$local_file" "$default_dns" > "$work/1" || exit 1
+if [ "$1" = bypass ] && [ "${BYPASS_MODE:-1}" = 1 ]; then default_dns=$BYPASS_ENTRIES_DNS; fi
+normalize "$local_file" "$default_dns" > "$work/1" || {
+    case $? in
+        10) source_error "$1" 'invalid bypass DNS; expected IPv4 or IPv4#port' ;;
+        *) source_error "$1" 'cannot read local entries' ;;
+    esac
+    exit 1
+}
 printf 'local\n' > "$work/sources" || exit 1
 index=1
 failed=0

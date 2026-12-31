@@ -35,7 +35,8 @@ NftPolicy() {
     fi
     if [ "$BYPASS_MODE" = 1 ]; then
         echo "$rule ip daddr @bi counter accept"
-        echo "$rule ip daddr @bd update @bd { ip daddr timeout ${TIMEOUT_HOURS}h } counter accept"
+        echo "$rule ct state new ip daddr @bd update @bd { ip daddr timeout ${TIMEOUT_HOURS}h }"
+        echo "$rule ip daddr @bd counter accept"
     fi
     if [ "$1" = downloads ]; then
         echo "$rule $action"
@@ -44,7 +45,8 @@ NftPolicy() {
     if [ "$ENABLE_FPROXY" = 1 ]; then
         echo "$rule ip saddr @fproxy counter $action"
     fi
-    echo "$rule ip daddr @d update @d { ip daddr timeout ${TIMEOUT_HOURS}h } counter $action"
+    echo "$rule ct state new ip daddr @d update @d { ip daddr timeout ${TIMEOUT_HOURS}h }"
+    echo "$rule ip daddr @d counter $action"
     for set in c i uc ui; do
         echo "$rule ip daddr @$set counter $action"
     done

@@ -63,6 +63,8 @@ function addresses(data, title) {
 function statistics(data) {
 	if (data.status === 'disabled')
 		return E('p', {}, _('Start Ruantiblock to see statistics.'));
+	if (data.status === 'error')
+		throw new Error(_('Command failed. Check the system log.'));
 	if (data.status !== 'enabled')
 		throw new Error(_('Unexpected service response.'));
 

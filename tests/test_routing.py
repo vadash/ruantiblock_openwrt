@@ -119,7 +119,7 @@ class RoutingTests(unittest.TestCase):
     def test_save_and_restore_preserve_age_and_skip_stale_addresses(self):
         rules = self.policy()
         for name in ('d', 'bd'):
-            self.assertIn(f'ip daddr @{name} update @{name} {{ ip daddr timeout 24h }}', rules)
+            self.assertIn(f'ct state new ip daddr @{name} update @{name} {{ ip daddr timeout 24h }}', rules)
         (self.root / 'd').write_text('set d {\n elements = { 8.8.8.8 expires 23h59m10s555ms,\n'
                                      ' 1.1.1.1 expires 220ms }\n}\n')
         (self.root / 'bd').write_text('set bd {\n elements = { 4.4.4.4 timeout 1d expires 15m }\n}\n')

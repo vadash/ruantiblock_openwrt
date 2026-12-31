@@ -64,6 +64,7 @@ opkg install luci-i18n-ruantiblock-ru  # optional</pre>
 
   <h2>Update</h2>
   <p>Before upgrading from v2, back up the router. Compatible enabled TPROXY groups are merged into one list and their original files are saved under <code>/etc/ruantiblock-backup-v2/</code>. Conflicting settings, unsupported providers, the “Only listed hosts” mode and invalid snapshots stop automatic migration. Resolve the reported problem on v2 before retrying.</p>
+  <p>On the first upgrade from v2, opkg stops the service before migration. The boot setting determines whether it restarts. If you normally run it manually with boot disabled, start it manually after upgrading.</p>
   <pre>opkg update
 opkg upgrade ruantiblock luci-app-ruantiblock</pre>
   <p>If the translation package is installed, update it too:</p>
@@ -77,7 +78,7 @@ opkg upgrade ruantiblock luci-app-ruantiblock</pre>
 
   <h2>Verify</h2>
   <pre>opkg list-installed | grep ruantiblock
-/etc/init.d/ruantiblock status</pre>
+/usr/bin/ruantiblock status</pre>
 
   <h2>Backup and rollback</h2>
   <p>Before upgrading, save the current configuration:</p>

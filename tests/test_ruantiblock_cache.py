@@ -97,6 +97,7 @@ class RuantiblockCacheTests(unittest.TestCase):
         )
         parser = self.helper.with_name("ruab_parser_user_entries")
         shutil.copy2(HELPER.with_name(parser.name), parser)
+        shutil.copy2(HELPER.with_name("ruab_download"), self.helper.parent)
         for path in (self.main, self.helper, parser):
             path.chmod(0o755)
 
@@ -234,6 +235,24 @@ USER_ENTRIES_REMOTE_DOWNLOAD_TIMEOUT=0
             timeout=30,
         )
 
+    def test_stats_distinguish_a_failed_nft_query_from_a_stopped_service(self):
+        nft = self.root / 'bin/nft'
+        nft.write_text('''#!/bin/sh
+if [ "$1" = list ]; then
+    [ ! -e "$RUAB_ROOT/tmp/nft_running" ] || echo 'table ip r'
+    exit 0
+fi
+echo 'Cannot read counters' >&2
+exit 1
+''', newline='\n')
+        stopped = self.run_cli('html-info')
+        self.assertEqual(stopped.stdout.strip(), '{"status":"disabled"}')
+        (self.root / 'tmp/nft_running').touch()
+        failed = self.run_cli('html-info')
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertEqual(failed.stdout.strip(), '{"status":"error"}')
+        self.assertIn('Cannot read counters', self.log('logger.log'))
+
     def test_start_restores_and_applies_snapshot_without_network_download(self):
         self.assertEqual(self.run_helper("save").returncode, 0)
         self.runtime("ruantiblock.ip").unlink()
@@ -246,7 +265,7 @@ USER_ENTRIES_REMOTE_DOWNLOAD_TIMEOUT=0
         self.assertEqual(self.runtime("ruantiblock.ip").read_text(), "old-main\n")
         self.assertEqual(self.runtime("update_status").read_text(), "1 2 3 old-timestamp\n")
         self.assertIn("old-main", self.log("applied"))
-        self.assertEqual(self.logged_events("notice"), ["blacklist restored from cache"])
+        self.assertEqual(self.logged_events("notice"), ["restored list snapshot"])
         self.assertEqual(self.runtime("user_entries_status").read_text(), "4 5 6 old-local\n")
         self.assertEqual(self.log("wget.log"), "")
 
@@ -270,9 +289,9 @@ USER_ENTRIES_REMOTE_DOWNLOAD_TIMEOUT=0
         self.assertEqual(self.cache.read_bytes(), original)
         self.assertEqual(self.cache.stat().st_mtime_ns, original_mtime)
         self.assertEqual(self.logged_events("notice").count("blacklist updated from network"), 2)
-        self.assertEqual(self.logged_events("info").count("list cache updated"), 1)
+        self.assertEqual(self.logged_events("info").count("list snapshot updated"), 1)
         self.assertNotIn("update: network update", self.logged_events("notice"))
-        self.assertNotIn("list cache write skipped", self.log("logger.log"))
+        self.assertNotIn("list snapshot write skipped", self.log("logger.log"))
 
     def test_failed_download_keeps_newer_runtime_and_preserves_failure_status(self):
         (self.root / "tmp/nft_running").write_text("")
@@ -291,7 +310,7 @@ USER_ENTRIES_REMOTE_DOWNLOAD_TIMEOUT=0
         self.assertEqual(self.runtime("update_status").read_text(), cached_status)
         self.assertEqual(self.cache.stat().st_mtime, old_time)
         self.assertIn("blacklist update failed; using runtime lists", self.logged_events("notice"))
-        self.assertNotIn("blacklist restored from cache", self.logged_events("notice"))
+        self.assertNotIn("restored list snapshot", self.logged_events("notice"))
         self.assertEqual(self.logged_events("notice").count("blacklist updated from network"), 2)
         self.assertEqual(self.log("wget.log").count("network.ip"), 4)
 
@@ -311,7 +330,7 @@ USER_ENTRIES_REMOTE_DOWNLOAD_TIMEOUT=0
         self.assertIn("203.0.113.44", applied)
         self.assertGreater(applied.rfind("203.0.113.1"), applied.find("203.0.113.44"))
         self.assertEqual(self.logged_events("notice").count("blacklist update failed; using runtime lists"), 1)
-        self.assertNotIn("blacklist restored from cache", self.logged_events("notice"))
+        self.assertNotIn("restored list snapshot", self.logged_events("notice"))
 
     def test_first_failed_update_without_cache_preserves_all_runtime_files(self):
         (self.root / "tmp/nft_running").write_text("")
@@ -385,7 +404,7 @@ USER_ENTRIES_REMOTE_DOWNLOAD_TIMEOUT=0
         self.assertNotIn("203.0.113.66", self.log("applied"))
         self.assertIn("example.invalid/broken", failed.stderr)
         self.assertEqual(self.logged_events("notice").count("blacklist update failed; using runtime lists"), 1)
-        self.assertNotIn("blacklist restored from cache", self.logged_events("notice"))
+        self.assertNotIn("restored list snapshot", self.logged_events("notice"))
 
     def test_failed_dnsmasq_activation_restores_previous_generation(self):
         (self.root / "tmp/nft_running").touch()
@@ -462,7 +481,7 @@ USER_ENTRIES_REMOTE_DOWNLOAD_TIMEOUT=0
         self.assertNotEqual(self.run_cli("update").returncode, 0)
         self.assertEqual(self.runtime("ruantiblock.ip").read_text(), "old-main\n")
         self.assertIn("old-main", self.log("applied"))
-        self.assertIn("blacklist update failed; using cache", self.logged_events("notice"))
+        self.assertIn("blacklist update failed; using list snapshot", self.logged_events("notice"))
 
     def test_unwritable_cache_does_not_fail_successful_network_update(self):
         (self.root / "tmp/nft_running").write_text("")
@@ -476,8 +495,8 @@ USER_ENTRIES_REMOTE_DOWNLOAD_TIMEOUT=0
         self.assertEqual(self.runtime("ruantiblock.ip").read_text(), self.new_main)
         self.assertTrue(self.cache.is_dir())
         self.assertEqual(self.logged_events("notice").count("blacklist updated from network"), 1)
-        self.assertNotIn("list cache updated", self.logged_events("info"))
-        self.assertEqual(self.logged_events("warning"), ["list cache update failed"])
+        self.assertNotIn("list snapshot updated", self.logged_events("info"))
+        self.assertEqual(self.logged_events("warning"), ["list snapshot update failed"])
 
     def test_corrupt_cache_warns_at_start_and_successful_update_replaces_it(self):
         self.assertEqual(self.run_helper("save").returncode, 0)
@@ -490,7 +509,7 @@ USER_ENTRIES_REMOTE_DOWNLOAD_TIMEOUT=0
         self.assertEqual(started.returncode, 0, started.stderr)
         self.assertIn("corrupt", started.stderr.lower())
         self.assertEqual(self.runtime("ruantiblock.ip").read_text(), "old-main\n")
-        self.assertNotIn("blacklist restored from cache", self.logged_events("notice"))
+        self.assertNotIn("restored list snapshot", self.logged_events("notice"))
         self.assertEqual(self.logged_events("warning"), ["list snapshot unavailable; using runtime lists"])
 
         updated = self.run_cli("update")
@@ -499,7 +518,7 @@ USER_ENTRIES_REMOTE_DOWNLOAD_TIMEOUT=0
         self.assertEqual(self.cache.read_bytes()[:2], b"\x1f\x8b")
         self.assertEqual(self.run_helper("restore").returncode, 0)
         self.assertEqual(self.logged_events("notice").count("blacklist updated from network"), 1)
-        self.assertEqual(self.logged_events("info").count("list cache updated"), 1)
+        self.assertEqual(self.logged_events("info").count("list snapshot updated"), 1)
 
     def test_old_cache_never_suppresses_network_update_and_is_replaced(self):
         (self.root / "tmp/nft_running").write_text("")
@@ -517,7 +536,7 @@ USER_ENTRIES_REMOTE_DOWNLOAD_TIMEOUT=0
         self.runtime("ruantiblock.ip").write_text("discard\n")
         self.assertEqual(self.run_helper("restore").returncode, 0)
         self.assertEqual(self.runtime("ruantiblock.ip").read_text(), replacement)
-        self.assertEqual(self.logged_events("info").count("list cache updated"), 2)
+        self.assertEqual(self.logged_events("info").count("list snapshot updated"), 2)
 
     def test_force_update_stages_before_publish(self):
         (self.root / "tmp/nft_running").write_text("")
@@ -530,7 +549,7 @@ USER_ENTRIES_REMOTE_DOWNLOAD_TIMEOUT=0
         self.assertFalse(self.runtime("ruantiblock.ip.tmp").exists())
         self.assertFalse(self.runtime("02-ruantiblock.dnsmasq.tmp").exists())
         self.assertEqual(self.logged_events("notice").count("blacklist updated from network"), 1)
-        self.assertEqual(self.logged_events("info").count("list cache updated"), 1)
+        self.assertEqual(self.logged_events("info").count("list snapshot updated"), 1)
 
     def test_changed_inputs_replace_fresh_cache_after_successful_update(self):
         (self.root / "tmp/nft_running").write_text("")
@@ -546,7 +565,7 @@ USER_ENTRIES_REMOTE_DOWNLOAD_TIMEOUT=0
         self.runtime("ruantiblock.ip").write_text("discard\n")
         self.assertEqual(self.run_helper("restore").returncode, 0)
         self.assertEqual(self.runtime("ruantiblock.ip").read_text(), replacement)
-        self.assertEqual(self.logged_events("info").count("list cache updated"), 2)
+        self.assertEqual(self.logged_events("info").count("list snapshot updated"), 2)
 
     def test_failed_update_does_not_restore_incompatible_cache(self):
         (self.root / "tmp/nft_running").write_text("")

@@ -1,8 +1,13 @@
 Info() {
-    local rules
-    if ! rules=$(NftListBllistChainJson 2>/dev/null); then
-        printf '{"status":"disabled"}\n'
-        return 0
+    local rules tables
+    if ! rules=$(NftListBllistChainJson 2>&1); then
+        if tables=$("$NFT_CMD" list tables ip) && ! printf '%s\n' "$tables" | grep -Fxq "table $NFT_TABLE"; then
+            printf '{"status":"disabled"}\n'
+            return 0
+        fi
+        Error "Cannot read routing statistics: $rules"
+        printf '{"status":"error"}\n'
+        return 1
     fi
     printf '{"status":"enabled","rules":%s,"last_blacklist_update":' "$rules"
     if [ -s "$UPDATE_STATUS_FILE" ]; then

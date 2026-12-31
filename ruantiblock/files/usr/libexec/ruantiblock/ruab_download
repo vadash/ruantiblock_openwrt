@@ -1,0 +1,8 @@
+RetryDownload() {
+    local attempt=1
+    while ! "$@" "$attempt"; do
+        [ "$attempt" -lt "${USER_ENTRIES_REMOTE_DOWNLOAD_ATTEMPTS:-3}" ] || return 1
+        attempt=$((attempt + 1))
+        sleep "${USER_ENTRIES_REMOTE_DOWNLOAD_TIMEOUT:-0}" || return 1
+    done
+}

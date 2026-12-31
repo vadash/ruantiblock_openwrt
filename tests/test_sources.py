@@ -102,6 +102,16 @@ cat "source.$id" > "$3"
         self.assertEqual(self.get("bypass.dns"), "")
         self.assertNotIn("192.0.2.1", self.get("bypass.nft"))
 
+    def test_bad_bypass_dns_is_reported_only_when_enabled(self):
+        self.env["BYPASS_ENTRIES_DNS"] = "1.1.1.1#70000"
+        self.put("bypass_entries", "direct.example\n")
+        result = self.parse("bypass", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid bypass DNS", result.stderr)
+        self.env["BYPASS_MODE"] = "0"
+        self.parse("bypass")
+        self.assertEqual(self.get("bypass.dns"), "")
+
     def test_bypass_uses_separate_sets_and_per_line_dns_wins(self):
         self.put("bypass_entries", "native.example\nother.example 9.9.9.9#53\n192.0.2.0/24\n203.0.113.1\n")
         self.parse("bypass")

@@ -1,5 +1,10 @@
 #!/bin/sh /etc/rc.common
 
+# The package hooks own upgrade state. Skip opkg's unconditional init actions.
+case "${PKG_UPGRADE:-}:${action:-}" in
+	0:enable|0:start|1:start|1:stop) exit 0 ;;
+esac
+
 START=21
 STOP=01
 

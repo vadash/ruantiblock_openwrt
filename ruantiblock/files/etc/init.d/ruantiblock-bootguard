@@ -1,5 +1,9 @@
 #!/bin/sh /etc/rc.common
 
+case "${PKG_UPGRADE:-}:${action:-}" in
+	0:enable|0:start|1:start|1:stop) exit 0 ;;
+esac
+
 START=18
 STOP=99
 

@@ -90,12 +90,17 @@ printf 'cron:%s\\n' "$1" >> "$PREFIX/tmp/calls"
             self.fail(f"{name} must support PREFIX for isolated execution")
         return script
 
-    def _run(self, hook, action):
+    def _run(self, hook, action, *args):
         environment = os.environ.copy()
         prefix = self.prefix.as_posix()
         environment["PREFIX"] = f"/{prefix[0].lower()}{prefix[2:]}" if os.name == "nt" else prefix
+        script = self._hook(hook)
+        if hook == "preinst":
+            command = ["sh", str(script), action, *args]
+        else:
+            command = ["sh", "-c", '. "$0"', str(script), f"/usr/lib/opkg/info/ruantiblock.{hook}", action, *args]
         subprocess.run(
-            ["sh", str(self._hook(hook)), action],
+            command,
             check=True,
             capture_output=True,
             text=True,
@@ -107,8 +112,8 @@ printf 'cron:%s\\n' "$1" >> "$PREFIX/tmp/calls"
         return path.read_text() if path.exists() else ""
 
     def _upgrade(self):
-        self._run("preinst", "upgrade")
         self._run("prerm", "upgrade")
+        self._run("preinst", "upgrade", "3.0.0-r1")
         self._run("postinst", "configure")
 
     def test_upgrade_preserves_enabled_running_service_and_custom_cron(self):
@@ -141,6 +146,16 @@ printf 'cron:%s\\n' "$1" >> "$PREFIX/tmp/calls"
         self.assertFalse((self.prefix / "tmp/ruantiblock.opkg-state").exists())
         self.assertIn("proxy_mode '2'", config.read_text())
 
+    def test_rejected_v2_upgrade_restarts_service_stopped_by_old_prerm(self):
+        config = self.prefix / "etc/config/ruantiblock"
+        config.parent.mkdir()
+        config.write_text("config main 'config'\n option proxy_mode '2'\n")
+        (self.prefix / "tmp/running").write_text("2")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self._run("preinst", "upgrade", "2.3.0-r1")
+        self.assertIn("init:start", self._calls())
+        self.assertNotIn("main:destroy", self._calls())
+
     def test_upgrade_stages_inputs_before_installing_new_helper(self):
         config = self.prefix / "etc/config/ruantiblock"
         config.parent.mkdir()
@@ -150,7 +165,8 @@ printf 'cron:%s\\n' "$1" >> "$PREFIX/tmp/calls"
         old = self.prefix / "etc/ruantiblock/user_lists/work"
         old.parent.mkdir(parents=True)
         old.write_text("old.example\n")
-        self._run("preinst", "upgrade")
+        (self.prefix / "tmp/running").write_text("2")
+        self._run("preinst", "upgrade", "2.3.0-r1")
         old.unlink()
         helper = "usr/libexec/ruantiblock/ruab_migrate"
         (self.prefix / helper).parent.mkdir(parents=True)

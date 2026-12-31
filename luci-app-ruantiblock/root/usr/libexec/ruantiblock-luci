@@ -4,6 +4,6 @@
 case "$1" in
 	start) /etc/init.d/ruantiblock start 2>&1 ;;
 	stop|restart|update) /usr/bin/ruantiblock "$1" 2>&1 ;;
-	*) exit 2 ;;
+	*) printf 'Unsupported service action.\n2\n'; exit 2 ;;
 esac
 printf '\n%d\n' "$?"

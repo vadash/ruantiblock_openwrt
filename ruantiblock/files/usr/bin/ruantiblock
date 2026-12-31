@@ -98,20 +98,12 @@ ValidateNative() {
 }
 
 DownloadNative() {
-    local attempt=1 source
-    while :; do
-        source="$DL_IPSET_URL"
-        if "$WGET_CMD" $WGET_PARAMS "$IP_DATA_FILE_TMP" "$source" &&
-            source="$DL_DMASK_URL" && "$WGET_CMD" $WGET_PARAMS "$DNSMASQ_DATA_FILE_TMP" "$source" &&
-            source="$DL_STAT_URL" && "$WGET_CMD" $WGET_PARAMS "$UPDATE_STATUS_FILE_TMP" "$source" &&
-            source="$BLLIST_PRESET: invalid or empty lists" && ValidateNative; then
-            return 0
-        fi
-        Error "Download attempt $attempt failed: $source"
-        [ "$attempt" -lt "$USER_ENTRIES_REMOTE_DOWNLOAD_ATTEMPTS" ] || return 1
-        attempt=$((attempt + 1))
-        sleep "$USER_ENTRIES_REMOTE_DOWNLOAD_TIMEOUT"
-    done
+    local source="$DL_IPSET_URL"
+    "$WGET_CMD" $WGET_PARAMS "$IP_DATA_FILE_TMP" "$source" &&
+        source="$DL_DMASK_URL" && "$WGET_CMD" $WGET_PARAMS "$DNSMASQ_DATA_FILE_TMP" "$source" &&
+        source="$DL_STAT_URL" && "$WGET_CMD" $WGET_PARAMS "$UPDATE_STATUS_FILE_TMP" "$source" &&
+        source="$BLLIST_PRESET: invalid or empty lists" && ValidateNative && return 0
+    Error "Download attempt $1 failed: $source"
 }
 
 WithProxy() {
@@ -158,7 +150,8 @@ StageLists() {
                 Error "Missing native URLs for $BLLIST_PRESET"
                 return 1
             }
-            WithProxy "$ENABLE_BLLIST_PROXY" "$DL_IPSET_URL $DL_DMASK_URL $DL_STAT_URL" DownloadNative || return 1 ;;
+            . "$MODULES_DIR/ruab_download"
+            WithProxy "$ENABLE_BLLIST_PROXY" "$DL_IPSET_URL $DL_DMASK_URL $DL_STAT_URL" RetryDownload DownloadNative || return 1 ;;
         *) Error "Unknown preset: $BLLIST_PRESET"; return 1 ;;
     esac
     WithProxy "$ENABLE_ENTRIES_REMOTE_PROXY" "$ENTRIES_REMOTE" "$USER_ENTRIES_PARSER" user &&
@@ -219,7 +212,7 @@ UndoPublish() {
 RecoverLists() {
     local source='runtime lists'
     if ! Payloads RuntimeComplete && "$LIST_CACHE_EXEC" restore; then
-        source=cache
+        source='list snapshot'
     fi
     MakeLogRecord notice "blacklist update failed; using $source"
     if [ -f "$IP_DATA_FILE" ] && [ -f "$IP_DATA_FILE_USER_INSTANCES" ] && [ -f "$IP_DATA_FILE_BYPASS" ]; then
@@ -227,7 +220,7 @@ RecoverLists() {
     else
         FlushNftSets c i uc ui bi
     fi
-    if [ "$source" = cache ] || [ "$dns_changed" = 1 ]; then RestartDnsmasq; fi
+    if [ "$source" = 'list snapshot' ] || [ "$dns_changed" = 1 ]; then RestartDnsmasq; fi
 }
 
 Update() {
@@ -253,9 +246,9 @@ Update() {
     if [ "$1" != blacklist-files ]; then
         result=$("$LIST_CACHE_EXEC" save)
         case "$result" in
-            updated) MakeLogRecord info 'list cache updated' ;;
+            updated) MakeLogRecord info 'list snapshot updated' ;;
             unchanged) : ;;
-            *) MakeLogRecord warning 'list cache update failed' ;;
+            *) MakeLogRecord warning 'list snapshot update failed' ;;
         esac
         MakeLogRecord notice 'blacklist updated from network'
     fi
@@ -268,7 +261,7 @@ Start() {
     if ! Payloads RuntimeComplete; then
         "$LIST_CACHE_EXEC" restore
         case $? in
-            0) MakeLogRecord notice 'blacklist restored from cache' ;;
+            0) MakeLogRecord notice 'restored list snapshot' ;;
             1) : ;;
             *) MakeLogRecord warning 'list snapshot unavailable; using runtime lists' ;;
         esac

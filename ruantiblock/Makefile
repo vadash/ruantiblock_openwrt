@@ -55,6 +55,7 @@ define Package/$(PKG_NAME)/install
 	$(INSTALL_BIN) ./files/usr/libexec/ruantiblock/ruab_migrate $(1)/usr/libexec/ruantiblock/ruab_migrate
 	$(INSTALL_BIN) ./files/usr/libexec/ruantiblock/ruab_list_cache $(1)/usr/libexec/ruantiblock/ruab_list_cache
 	$(INSTALL_BIN) ./files/usr/libexec/ruantiblock/ruab_parser_user_entries $(1)/usr/libexec/ruantiblock/ruab_parser_user_entries
+	$(INSTALL_DATA) ./files/usr/libexec/ruantiblock/ruab_download $(1)/usr/libexec/ruantiblock/ruab_download
 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
 	$(INSTALL_DATA) ./files/lib/upgrade/keep.d/ruantiblock $(1)/lib/upgrade/keep.d/ruantiblock
 	$(INSTALL_DIR) $(1)/usr/bin
@@ -69,12 +70,9 @@ FILE_MAIN_SCRIPT="$${PREFIX}/usr/bin/ruantiblock"
 FILE_INIT_SCRIPT="$${PREFIX}/etc/init.d/ruantiblock"
 STATE_FILE="$${PREFIX}/tmp/ruantiblock.opkg-state"
 
+[ -z "$$IPKG_INSTROOT" ] || exit 0
 rm -f "$$STATE_FILE"
 if [ "$$1" = "upgrade" ]; then
-	# Only the old cache verifier and its input files exist before unpacking.
-	RUAB_ROOT="$$PREFIX" sh -s prepare <<'RUAB_MIGRATION' || exit 1
-$(file <./files/usr/libexec/ruantiblock/ruab_migrate)
-RUAB_MIGRATION
 	ENABLED=0
 	RUNNING=0
 	if [ -x "$$FILE_INIT_SCRIPT" ] && "$$FILE_INIT_SCRIPT" enabled >/dev/null 2>&1; then
@@ -85,6 +83,15 @@ RUAB_MIGRATION
 		case "$$STATUS" in
 			0|3|4) RUNNING=1 ;;
 		esac
+	fi
+	# The v2 default_prerm already stopped the service before this hook.
+	case "$$2" in 2.*) RUNNING=$$ENABLED ;; esac
+	if ! RUAB_ROOT="$$PREFIX" sh -s prepare <<'RUAB_MIGRATION'
+$(file <./files/usr/libexec/ruantiblock/ruab_migrate)
+RUAB_MIGRATION
+	then
+		case "$$2:$$RUNNING" in 2.*:1) "$$FILE_INIT_SCRIPT" start ;; esac
+		exit 1
 	fi
 	printf '%s\n%s\n' "$$ENABLED" "$$RUNNING" > "$$STATE_FILE" || exit 1
 	if [ -x "$$FILE_MAIN_SCRIPT" ]; then
@@ -109,7 +116,8 @@ FILE_BOOTGUARD_SCRIPT="$${PREFIX}/etc/init.d/ruantiblock-bootguard"
 CRONTAB_FILE="$${PREFIX}/etc/crontabs/root"
 CRON_INIT_SCRIPT="$${PREFIX}/etc/init.d/cron"
 
-if [ "$$1" = "remove" ]; then
+[ -z "$$IPKG_INSTROOT" ] || exit 0
+if [ "$$2" = "remove" ]; then
 	[ -x "$$FILE_MAIN_SCRIPT" ] && "$$FILE_MAIN_SCRIPT" destroy
 	rm -rf "$${PREFIX}/etc/ruantiblock/cache"
 	[ -x "$$FILE_BOOTGUARD_SCRIPT" ] && "$$FILE_BOOTGUARD_SCRIPT" stop >/dev/null 2>&1
@@ -134,7 +142,10 @@ FILE_INIT_SCRIPT="$${PREFIX}/etc/init.d/ruantiblock"
 FILE_BOOTGUARD_SCRIPT="$${PREFIX}/etc/init.d/ruantiblock-bootguard"
 STATE_FILE="$${PREFIX}/tmp/ruantiblock.opkg-state"
 
-if [ "$$1" = "configure" ] && [ -f "$$STATE_FILE" ]; then
+[ -z "$$IPKG_INSTROOT" ] || exit 0
+# default_postinst passes the wrapper path first and runs init actions again after this subshell.
+unset PKG_UPGRADE
+if [ "$$2" = "configure" ] && [ -f "$$STATE_FILE" ]; then
 	if [ -d "$${PREFIX}/tmp/ruantiblock-migrate" ]; then
 		RUAB_ROOT="$$PREFIX" sh "$${PREFIX}/usr/libexec/ruantiblock/ruab_migrate" commit || exit 1
 	fi
