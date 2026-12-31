@@ -1,411 +1,269 @@
 msgid ""
-msgstr "Content-Type: text/plain; charset=UTF-8"
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
 
-msgid "<code>!pattern</code> - entries that do not match the pattern."
+msgid "Add each HTTP or HTTPS URL separately. Up to four lists download at once."
 msgstr ""
 
-msgid "2nd level domains that are excluded from optimization"
+msgid "After applying changes, update the lists. If a download fails, the previous lists stay in use."
 msgstr ""
 
-msgid "Add user entries to the blacklist when updating"
+msgid "Always go direct"
 msgstr ""
 
-msgid "All"
+msgid "Always use Xray"
 msgstr ""
 
-msgid "All entries"
+msgid "Apply lists to router traffic"
 msgstr ""
 
-msgid "All entries except matching patterns"
+msgid "Bypass"
 msgstr ""
 
-msgid "All hosts except listed"
+msgid "Bypass destinations"
 msgstr ""
 
-msgid "All traffic of the specified hosts passes through the proxy, without a blacklist"
+msgid "Bypass destinations always go direct, even for devices set to always use Xray."
 msgstr ""
 
-msgid "An error occurred while trying to get the log size!"
-msgstr ""
-
-msgid "Apply"
-msgstr ""
-
-msgid "Apply pattern as regular expression"
-msgstr ""
-
-msgid "Apply proxy rules to router application traffic"
-msgstr ""
-
-msgid "Auto refresh"
-msgstr ""
-
-msgid "Blacklist module"
-msgstr ""
-
-msgid "Blacklist sources"
-msgstr ""
-
-msgid "Blacklist update mode"
-msgstr ""
-
-msgid "Blacklist updates"
+msgid "Bypass networks and IP addresses"
 msgstr ""
 
 msgid "Bytes"
 msgstr ""
 
-msgid "Cancel"
+msgid "Cannot access the update schedule: %s"
 msgstr ""
 
-msgid "Change dnsmasq config directory"
+msgid "Cannot find logread."
 msgstr ""
 
-msgid "Changes have been saved."
+msgid "Cannot read service status: %s"
 msgstr ""
 
-msgid "Clean up nftsets before updating blacklist"
+msgid "Cannot read system log: %s"
 msgstr ""
 
-msgid "Close"
+msgid "Cannot refresh statistics: %s"
 msgstr ""
 
-msgid "Command failed"
+msgid "Change schedule"
 msgstr ""
 
-msgid ""
-"Complete service shutdown, as well as deleting nftsets and blacklist data"
+msgid "Choose a known device or enter an IPv4 address. Other devices follow the lists. Switching a rule off keeps its addresses."
 msgstr ""
 
-msgid "Contents have been saved."
+msgid "Command failed. Check the system log."
 msgstr ""
 
-msgid "Convert cyrillic domains to punycode"
+msgid "DNS server for bypass domains"
 msgstr ""
 
-msgid "Current schedule"
+msgid "Daily"
 msgstr ""
 
-msgid "DNS server that is used for the user's FQDN entries"
+msgid "Devices"
 msgstr ""
 
-msgid "DNS server that is used for the FQDN entries of exclusion list"
+msgid "Devices: %s is in both active lists. Remove it from one list or switch off one rule."
 msgstr ""
 
-msgid "Day"
+msgid "Direct devices"
 msgstr ""
 
-msgid "Description"
+msgid "Disable at boot"
 msgstr ""
 
-msgid "Disabled"
+msgid "Dnsmasq configuration directory"
 msgstr ""
 
-msgid "Dismiss"
+msgid "Domains"
 msgstr ""
 
-msgid "Dnsmasq config directory"
+msgid "Download remote lists through Xray"
 msgstr ""
 
-msgid "Download error"
+msgid "Download the main list through Xray"
 msgstr ""
 
-msgid "Download log"
+msgid "Enable at boot"
 msgstr ""
 
-msgid "Downloading a blacklist via proxy"
+msgid "Enable bypass"
 msgstr ""
 
-msgid "Downloading files via proxy"
+msgid "Enter a single IPv4 address for each device."
 msgstr ""
 
-msgid "Edit"
+msgid "Enter an HTTP or HTTPS URL."
 msgstr ""
 
-msgid "Edit entries"
+msgid "Enter an IPv4 address"
 msgstr ""
 
-msgid "Enable"
+msgid "Enter an IPv4 address or IPv4#port."
 msgstr ""
 
-msgid "Enable FQDN filter"
+msgid "Enter one domain, IPv4 address or CIDR network per line. Start comments with #."
 msgstr ""
 
-msgid "Enable IP filter"
+msgid "Every %s days of the month"
 msgstr ""
 
-msgid "Enable exclusion list"
+msgid "Every %s hours"
 msgstr ""
 
-msgid "Enable full proxy mode"
-msgstr ""
-
-msgid "Enable user entries"
-msgstr ""
-
-msgid "Enabled"
-msgstr ""
-
-msgid "Entries"
-msgstr ""
-
-msgid "Error"
-msgstr ""
-
-msgid "Exclusion list"
-msgstr ""
-
-msgid "Expecting:"
-msgstr ""
-
-msgid "FQDN filter"
-msgstr ""
-
-msgid "FQDN filter type"
-msgstr ""
-
-msgid "Facility"
-msgstr ""
-
-msgid "Facilities"
-msgstr ""
-
-msgid "Failed to get %s init status: %s"
-msgstr ""
-
-msgid "Filter settings"
-msgstr ""
-
-msgid "General settings"
-msgstr ""
-
-msgid "Get all entries"
-msgstr ""
-
-msgid "Get more entries"
-msgstr ""
-
-msgid "HTML/XML error"
-msgstr ""
-
-msgid "Host"
-msgstr ""
-
-msgid "Host filter"
+msgid "Grant access to Ruantiblock settings and service controls"
 msgstr ""
 
 msgid "Hour"
 msgstr ""
 
-msgid "If less than the specified number of entries are received from the source, then the lists are not updated"
+msgid "Hourly"
 msgstr ""
 
-msgid "If not specified, the VPN interface address is used (or peer address for PPP protocols)"
+msgid "IP lifetime (hours)"
 msgstr ""
 
-msgid "IP address"
-msgstr ""
-
-msgid "IP addresses for full proxy mode"
-msgstr ""
-
-msgid "IP addresses for host filter"
-msgstr ""
-
-msgid "IP filter"
-msgstr ""
-
-msgid "IP filter type"
-msgstr ""
-
-msgid "IP limit"
-msgstr ""
-
-msgid "IP subnet patterns (/24) that are excluded from optimization"
-msgstr ""
-
-msgid "Instance"
+msgid "IPv4 address"
 msgstr ""
 
 msgid "Interval"
 msgstr ""
 
-msgid "Invalid regular expression"
+msgid "Last successful update: %s"
 msgstr ""
 
-msgid "Last blacklist update"
+msgid "Leave empty for the default resolver or enter an IPv4 address with an optional #port."
 msgstr ""
 
-msgid "Last entries"
+msgid "Lists"
 msgstr ""
 
-msgid "Level"
+msgid "Lists updated."
 msgstr ""
 
-msgid "List of hosts that are excluded from block bypass (always available directly)"
+msgid "Local list"
 msgstr ""
 
-msgid "Loading"
+msgid "Local, private and bypass destinations still go direct."
 msgstr ""
 
-msgid "Log"
+msgid "Main IP addresses"
 msgstr ""
 
-msgid "Logging events"
+msgid "Main list"
 msgstr ""
 
-msgid "Logging levels"
-msgstr ""
-
-msgid "Logread not found"
-msgstr ""
-
-msgid "Main blacklist"
-msgstr ""
-
-msgid "Main settings"
-msgstr ""
-
-msgid "Match-set"
-msgstr ""
-
-msgid "Message"
-msgstr ""
-
-msgid "Message filter"
-msgstr ""
-
-msgid "Minimum allowed number of entries"
+msgid "Main networks"
 msgstr ""
 
 msgid "Minute"
 msgstr ""
 
-msgid "Module settings"
+msgid "Next"
 msgstr ""
 
-msgid "More entries"
+msgid "No Ruantiblock messages in the system log."
 msgstr ""
 
-msgid "Name"
+msgid "No addresses learned from DNS yet."
 msgstr ""
 
-msgid "Nftables rules"
+msgid "No scheduled updates"
 msgstr ""
 
-msgid "No Sсhedule"
+msgid "Packets"
 msgstr ""
 
-msgid "No changes to save."
+msgid "Previous"
 msgstr ""
 
-msgid "No data"
+msgid "Read at %s"
 msgstr ""
 
-msgid "No entries available..."
+msgid "Reading log…"
 msgstr ""
 
-msgid "Number of entries"
+msgid "Reading service status…"
 msgstr ""
 
-msgid ""
-"One entry (IP, CIDR or FQDN) per line. In the FQDN records, you can specify "
-"the DNS server for resolving this domain (separated by a space). You can "
-"also comment out the lines (<code>#</code> is the first character of a line).<br /"
-">Examples:"
+msgid "Reading statistics…"
 msgstr ""
 
-msgid ""
-"One FQDN entry per line. You can also comment out the lines "
-"(<code>#</code> is the first character of a line).<br />Examples:"
+msgid "Refresh"
 msgstr ""
 
-msgid ""
-"One IP subnet pattern (/24) per line. You can also comment out the lines "
-"(<code>#</code> is the first character of a line).<br />Examples:"
+msgid "Reject QUIC"
 msgstr ""
 
-msgid "One of the following:"
+msgid "Reject UDP port 443 for selected traffic so clients can retry over TCP."
 msgstr ""
 
-msgid "Only entries matching patterns"
+msgid "Remote lists"
 msgstr ""
 
-msgid "Only listed hosts"
+msgid "Remove schedule"
 msgstr ""
 
-msgid "Optional DNS resolver"
+msgid "Resolved bypass domains"
 msgstr ""
 
-msgid "Optional DNS resolver for '.onion' zone"
+msgid "Resolved list domains"
 msgstr ""
 
-msgid ""
-"Patterns can be strings or regular expressions. Each pattern in a separate "
-"line, the <code>#</code> symbol in the first position of a line will comment "
-"out the line.<br />Examples (dot is a special character):"
-msgstr ""
-
-msgid ""
-"Patterns can be strings or regular expressions. Each pattern in a separate "
-"line, the <code>#</code> symbol in the first position of a line will comment "
-"out the line.<br />Examples:"
-msgstr ""
-
-msgid "Pick IP addresses from blacklist by IP filter patterns"
-msgstr ""
-
-msgid "Pick domains from blacklist by FQDN filter patterns"
-msgstr ""
-
-msgid "Protocol"
-msgstr ""
-
-msgid "Proxy mode"
-msgstr ""
-
-msgid "Proxy type"
-msgstr ""
-
-msgid "Reduces RAM consumption during update"
-msgstr ""
-
-msgid "Refresh log"
-msgstr ""
-
-msgid "Reset"
-msgstr ""
-
-msgid "Restriction the local network hosts that are allowed to bypass blocking"
+msgid "Restart"
 msgstr ""
 
 msgid "Ruantiblock"
 msgstr ""
 
-msgid "Run at startup"
+msgid "Ruantiblock IP addresses only"
 msgstr ""
 
-msgid "Save"
+msgid "Ruantiblock domains and IP addresses"
 msgstr ""
 
-msgid "Send UDP traffic to transparent proxy"
+msgid "Ruantiblock needs a version 3 configuration. Complete migration before editing settings."
 msgstr ""
 
-msgid "Service"
+msgid "Rule"
 msgstr ""
 
-msgid "Service action failed \"%s %s\": %s"
+msgid "Running"
 msgstr ""
 
-msgid "Set"
+msgid "Scheduled updates"
+msgstr ""
+
+msgid "Selected TCP traffic always uses Xray. Rejected QUIC traffic is not forwarded."
+msgstr ""
+
+msgid "Send UDP through Xray"
+msgstr ""
+
+msgid "Service command failed: %s %s"
+msgstr ""
+
+msgid "Service error"
+msgstr ""
+
+msgid "Set schedule"
 msgstr ""
 
 msgid "Settings"
 msgstr ""
-msgid "Shutdown"
+
+msgid "Skip Xray even for listed destinations."
 msgstr ""
 
-msgid "Sorting entries"
+msgid "Source"
+msgstr ""
+
+msgid "Start"
+msgstr ""
+
+msgid "Start Ruantiblock to see statistics."
 msgstr ""
 
 msgid "Starting"
@@ -414,176 +272,59 @@ msgstr ""
 msgid "Statistics"
 msgstr ""
 
-msgid "Statement in nftables rules"
+msgid "Stop"
 msgstr ""
 
-msgid "Status"
+msgid "Stopped"
 msgstr ""
 
-msgid "Subdomains limit"
+msgid "System log"
 msgstr ""
 
-msgid "Summarize '/24' networks"
+msgid "Time left (seconds)"
 msgstr ""
 
-msgid "Summarize IP ranges"
+msgid "Traffic by rule"
 msgstr ""
 
-msgid ""
-"The number of IP addresses in the subnet, upon reaching which the entire "
-"'/24' subnet is added to the list"
+msgid "Traffic to an address learned from DNS renews its lifetime."
 msgstr ""
 
-msgid ""
-"The number of subdomains in the domain, upon reaching which the entire 2nd "
-"level domain is added to the list"
+msgid "Unexpected service response."
 msgstr ""
 
-msgid ""
-"The service will be disabled and all blacklist data will be deleted. "
-"Continue?"
+msgid "Update lists"
 msgstr ""
 
-msgid "Time"
+msgid "Update lists at startup"
 msgstr ""
 
-msgid "Timeout"
+msgid "Update the lists to see source counts."
 msgstr ""
 
-msgid "Timestamp"
+msgid "Updating lists"
 msgstr ""
 
-msgid "Timestamp filter"
+msgid "Use my lists only"
 msgstr ""
 
-msgid "Tor configuration file"
+msgid "Use the same IPv4 port in Xray. Set the outbound mark to 255 to prevent loops."
 msgstr ""
 
-msgid "Tor mode"
+msgid "User IP addresses"
 msgstr ""
 
-msgid "Transparent proxy"
+msgid "User networks"
 msgstr ""
 
-msgid "Transparent proxy mode"
+msgid "Uses router time. Changes take effect immediately and replace existing Ruantiblock update schedules."
 msgstr ""
 
-msgid "Transparent proxy port"
+msgid "Write to the system log"
 msgstr ""
 
-msgid "Transparent proxy TCP port"
+msgid "Xray TPROXY port"
 msgstr ""
 
-msgid "Transparent proxy UDP port"
-msgstr ""
-
-msgid "Turn on if blacklist source is blocked"
-msgstr ""
-
-msgid "Turn on if files are blocked"
-msgstr ""
-
-msgid "Type a search pattern..."
-msgstr ""
-
-msgid "Type of adding a VPN rule to the routing table"
-msgstr ""
-
-msgid "Unable to execute or read contents"
-msgstr ""
-
-msgid "Unable to load log data:"
-msgstr ""
-
-msgid "Unable to read the contents"
-msgstr ""
-
-msgid "Unable to save the changes"
-msgstr ""
-
-msgid "Unable to save the contents"
-msgstr ""
-
-msgid "Unsupported log format"
-msgstr ""
-
-msgid "Update"
-msgstr ""
-
-msgid "Update at startup"
-msgstr ""
-
-msgid "Update blacklist"
-msgstr ""
-
-msgid "Update blacklist after system startup"
-msgstr ""
-
-msgid "Updating"
-msgstr ""
-
-msgid "URLs of remote user entries file"
-""
-
-msgid "Use optional DNS resolver"
-msgstr ""
-
-msgid "User entries"
-msgstr ""
-
-msgid "VPN gateway IP address"
-msgstr ""
-
-msgid "VPN interface"
-msgstr ""
-
-msgid "VPN mode"
-msgstr ""
-
-msgid "VPN routing error! Need restart"
-msgstr ""
-
-msgid "all"
-msgstr "все"
-
-msgid "ascending"
-msgstr ""
-
-msgid "default"
-msgstr ""
-
-msgid "descending"
-msgstr ""
-
-msgid "disabled"
-msgstr ""
-
-msgid "e.g:"
-msgstr ""
-
-msgid "hotplug.d - default option for many VPN applications that supported by OpenWrt."
-msgstr ""
-
-msgid "net pattern"
-msgstr ""
-
-msgid "none (user entries only)"
-msgstr ""
-
-msgid "requires installed blacklist module"
-msgstr ""
-
-msgid "ruab_route_check - script that regularly checks an entry in the routing table."
-msgstr ""
-
-msgid "user entries only"
-msgstr ""
-
-msgid "valid IP address"
-msgstr ""
-
-msgid "valid address#port"
-msgstr ""
-
-msgid "valid URL"
+msgid "Xray devices"
 msgstr ""

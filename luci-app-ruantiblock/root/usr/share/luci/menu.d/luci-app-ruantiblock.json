@@ -2,10 +2,7 @@
 	"admin/services/ruantiblock": {
 		"title": "Ruantiblock",
 		"order": 60,
-		"action": {
-			"type": "alias",
-			"path": "admin/services/ruantiblock/service"
-		},
+		"action": { "type": "view", "path": "ruantiblock/settings" },
 		"depends": {
 			"acl": [ "luci-app-ruantiblock" ],
 			"fs": {
@@ -13,51 +10,6 @@
 				"/etc/init.d/ruantiblock": "executable"
 			},
 			"uci": { "ruantiblock": true }
-		}
-	},
-
-	"admin/services/ruantiblock/service": {
-		"title": "Service",
-		"order": 10,
-		"action": {
-			"type": "view",
-			"path": "ruantiblock/service"
-		}
-	},
-
-	"admin/services/ruantiblock/settings": {
-		"title": "Settings",
-		"order": 20,
-		"action": {
-			"type": "view",
-			"path": "ruantiblock/settings"
-		}
-	},
-
-	"admin/services/ruantiblock/cron": {
-		"title": "Blacklist updates",
-		"order": 30,
-		"action": {
-			"type": "view",
-			"path": "ruantiblock/cron"
-		}
-	},
-
-	"admin/services/ruantiblock/info": {
-		"title": "Statistics",
-		"order": 40,
-		"action": {
-			"type": "view",
-			"path": "ruantiblock/info"
-		}
-	},
-
-	"admin/services/ruantiblock/log": {
-		"title": "Log",
-		"order": 50,
-		"action": {
-			"type": "view",
-			"path": "ruantiblock/log"
 		}
 	}
 }

@@ -20,7 +20,7 @@
 <body>
   <h1>Ruantiblock packages for OpenWrt 24.10</h1>
   <p>This fork publishes architecture-independent packages for OpenWrt 24.10. Add the feed once, then use LuCI or SSH to install and update ruantiblock.</p>
-  <p><strong>Current release:</strong> <code>2.3.0-r1</code>.</p>
+  <p><strong>Version 3:</strong> configure Xray separately with an IPv4 TPROXY listener (default port 1100) and mark 255 on its outbound connections. Use the router for DNS. Other proxy modes are not supported.</p>
 
   <p class="notice"><strong>Unsigned personal feed.</strong> HTTPS protects the connection, but opkg does not verify a publisher signature. Add this feed only if you trust this repository.</p>
 
@@ -33,7 +33,8 @@
       <tr><td><code>luci-i18n-ruantiblock-ru</code></td><td>Optional Russian translation.</td></tr>
     </tbody>
   </table>
-  <p>The Lua and Python parser modules are not part of this feed.</p>
+  <p>In Services → Ruantiblock select a main list or use your own lists only. Add HTTP(S) URLs and local entries under Lists. Apply the settings, restart the service and update lists. Four remote lists can download concurrently. A failed or empty remote list prevents publication of the whole update.</p>
+  <p>Devices can always go direct or always use Xray. Use fixed DHCP leases. Private networks and bypass destinations remain direct. Selected UDP/443 is rejected by default; other UDP stays direct unless enabled. All other devices follow the domain and IP lists.</p>
 
   <h2>Option 1: add the feed in LuCI</h2>
   <ol>
@@ -62,6 +63,7 @@ opkg install luci-i18n-ruantiblock-ru  # optional</pre>
   <p>No cron job is created. Configure your own update schedule if needed. Package upgrades preserve the service state and existing custom cron entries.</p>
 
   <h2>Update</h2>
+  <p>Before upgrading from v2, back up the router. Compatible enabled TPROXY groups are merged into one list and their original files are saved under <code>/etc/ruantiblock-backup-v2/</code>. Conflicting settings, unsupported providers, the “Only listed hosts” mode and invalid snapshots stop automatic migration. Resolve the reported problem on v2 before retrying.</p>
   <pre>opkg update
 opkg upgrade ruantiblock luci-app-ruantiblock</pre>
   <p>If the translation package is installed, update it too:</p>
@@ -70,9 +72,8 @@ opkg upgrade ruantiblock luci-app-ruantiblock</pre>
 
   <h2>Offline recovery &amp; boot protection</h2>
   <p>Processed main, user, and bypass lists are stored as one verified snapshot at <code>/etc/ruantiblock/cache/lists.tar.gz</code>, and dynamic <code>dnsmasq</code> nft sets are saved on graceful stop to <code>/etc/ruantiblock/cache/dnsmasq_sets.nft</code>. An early boot guard (<code>ruantiblock-bootguard</code>) blocks LAN forwarding and DNS until startup restores lists, restarts <code>dnsmasq</code>, and flushes stale conntrack entries.</p>
-  <p>Startup and scheduled updates always try the network first. A successful update replaces the snapshot only when it is missing, corrupt, incompatible, its inputs changed, it is at least seven days old, or its timestamp is in the future. A fresh matching snapshot remains unchanged.</p>
-  <p>A failed network or nftables update restores the previous compatible snapshot regardless of age. Without a valid snapshot, ruantiblock keeps the last working runtime lists.</p>
-  <p>LuCI Log shows <code>list cache updated</code>, <code>blacklist restored from cache</code>, <code>blacklist update failed; using cache</code>, and <code>blacklist updated from network</code>. A normal first boot without a cache emits no restore or warning line.</p>
+  <p>Startup and failed updates prefer the complete current runtime lists, falling back to a compatible snapshot when needed. Updates try the network first. A successful update replaces a missing, invalid, incompatible, future-dated or week-old snapshot. The Statistics tab shows source counts and the system log.</p>
+  <p>Learned IPs expire after 24 hours of inactivity by default. A clean stop saves their age so downtime counts towards expiration. This does not change the router's DNS cache settings.</p>
 
   <h2>Verify</h2>
   <pre>opkg list-installed | grep ruantiblock
@@ -81,7 +82,8 @@ opkg upgrade ruantiblock luci-app-ruantiblock</pre>
   <h2>Backup and rollback</h2>
   <p>Before upgrading, save the current configuration:</p>
   <pre>mkdir -p /tmp/ruantiblock-backup
-cp -a /etc/config/ruantiblock /etc/ruantiblock /tmp/ruantiblock-backup/
+cp -a /etc/config/ruantiblock /tmp/ruantiblock-backup/config
+cp -a /etc/ruantiblock /tmp/ruantiblock-backup/
 [ -f /etc/crontabs/root ] &amp;&amp; cp -a /etc/crontabs/root /tmp/ruantiblock-backup/</pre>
   <p>The feed retains fork-built package files. After a later release exists, replace <code>&lt;previous-version&gt;</code> with that release and install the retained files:</p>
   <pre>wget -O /tmp/ruantiblock.ipk "https://vadash.github.io/ruantiblock_openwrt/24.10/ruantiblock_&lt;previous-version&gt;_all.ipk"

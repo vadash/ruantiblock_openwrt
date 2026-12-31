@@ -73,7 +73,7 @@ normalized_uci_hash() {
     awk '
         /^[[:space:]]*(option|list)[[:space:]]+/ {
             opt = $2
-            if (opt ~ /^(enable_logging|debug|update_at_startup|nftset_clear_sets|proxy_local_clients|allowed_hosts_mode|allowed_hosts_list|enable_fproxy|fproxy_list|if_vpn|vpn_gw_ip|vpn_route_check|tor_trans_port|t_proxy_type|t_proxy_port_tcp|t_proxy_port_udp|t_proxy_allow_udp|enable_bllist_proxy|enable_tmp_downloads|dnsmasq_confdir|u_tor_trans_port|u_if_vpn|u_vpn_gw_ip|u_t_proxy_type|u_t_proxy_port_tcp|u_t_proxy_port_udp|u_t_proxy_allow_udp|u_enable_entries_remote_proxy|u_enable_fproxy|u_fproxy_list|u_description)$/) {
+            if (opt ~ /^(enable_logging|update_at_startup|proxy_local_clients|enable_direct|direct_list|enable_fproxy|fproxy_list|t_proxy_port|t_proxy_allow_udp|reject_quic|timeout_hours|enable_bllist_proxy|enable_entries_remote_proxy|dnsmasq_confdir)$/) {
                 next
             }
         }
@@ -175,8 +175,12 @@ validate_archive() {
         warn "snapshot is unreadable"
         return 2
     fi
-    if ! (cd "$(dirname "$_archive")" && tar -tzf "$(basename "$_archive")" > "$_directory/members" 2> /dev/null); then
+    if ! (cd "$(dirname "$_archive")" && tar -tvzf "$(basename "$_archive")" > "$_directory/listing" 2> /dev/null); then
         warn "snapshot is corrupt"
+        return 2
+    fi
+    if ! awk '/^-/ {print $NF; next} {exit 1}' "$_directory/listing" > "$_directory/members"; then
+        warn "snapshot contains a non-regular member"
         return 2
     fi
     printf '%s\n' manifest > "$_directory/expected"
@@ -210,6 +214,10 @@ validate_archive() {
                 _cached_fingerprint=$_value
             ;;
             data/*|dnsmasq/*|status/*)
+                case " $PAYLOAD_KEYS " in
+                    *" ${_key#*/} "*) ;;
+                    *) warn "snapshot manifest has an unknown member"; return 2 ;;
+                esac
                 _member=$(payload_member "${_key#*/}")
                 [ "$_key" = "$_member" ] || { warn "snapshot manifest has an unknown member"; return 2; }
                 case " $_seen " in

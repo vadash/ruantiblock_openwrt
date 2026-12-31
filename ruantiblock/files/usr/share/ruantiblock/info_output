@@ -1,68 +1,36 @@
 Info() {
-    local _update_status _user_entries_status _inst
-    if [ -f "$UPDATE_STATUS_FILE" ]; then
-        _update_status=$($AWK_CMD '{
-            if(NF < 4) {
-                printf "{\"status\":false}";
-            } else {
-                printf "{\"status\":true,\"date\":\""$4"\",\"cidr\":\""$1"\",\"ip\":\""$2"\",\"fqdn\":\""$3"\"}";
-            };
-        }' "$UPDATE_STATUS_FILE")
+    local rules
+    if ! rules=$(NftListBllistChainJson 2>/dev/null); then
+        printf '{"status":"disabled"}\n'
+        return 0
+    fi
+    printf '{"status":"enabled","rules":%s,"last_blacklist_update":' "$rules"
+    if [ -s "$UPDATE_STATUS_FILE" ]; then
+        awk 'NR == 1 {
+            if (NF != 4 || $4 !~ /^[0-9.:-]+$/) print "{\"status\":false}"
+            else printf "{\"status\":true,\"date\":\"%s\",\"cidr\":%d,\"ip\":%d,\"fqdn\":%d}", $4,$1,$2,$3
+        }' "$UPDATE_STATUS_FILE"
     else
-        _update_status="{\"status\":false}"
+        printf '{"status":false}'
     fi
-    if [ -f "$USER_ENTRIES_STATUS_FILE" ]; then
-        _user_entries_status=$($AWK_CMD '
-        BEGIN {
-            items = 0;
-            printf "[";
-        }
-        {
-            if(NF == 4) {
-                gsub("/", "\134\134/", $4);
-                if(items >= 1) {
-                    printf ",";
-                };
-                printf "{\"id\":\""$4"\",\"cidr\":\""$1"\",\"ip\":\""$2"\",\"fqdn\":\""$3"\"}";
-                items++;
-            };
-        }
-        END {
-            printf "]";
-        }' "$USER_ENTRIES_STATUS_FILE")
-    else
-        _user_entries_status="[]"
+    printf ',"user_entries":['
+    if [ -s "$USER_ENTRIES_STATUS_FILE" ]; then
+        LC_ALL=C awk 'NF == 4 && $4 !~ /[[:cntrl:]]/ {
+            id = ""
+            for (i = 1; i <= length($4); i++) {
+                c = substr($4, i, 1)
+                if (c == "\"" || c == "\\") id = id "\\"
+                id = id c
+            }
+            printf "%s{\"id\":\"%s\",\"cidr\":%d,\"ip\":%d,\"fqdn\":%d}", sep,id,$1,$2,$3
+            sep = ","
+        }' "$USER_ENTRIES_STATUS_FILE"
     fi
-    NftListBllistChainJson 2> /dev/null | $AWK_CMD -v UPDATE_STATUS="$_update_status" -v USER_ENTRIES_STATUS="$_user_entries_status" '
-        BEGIN {
-            rules_str = "";
-        }
-        {
-            rules_str = rules_str $0;
-        }
-        END {
-            if(NR == 0) {
-                printf "{\"status\": \"disabled\"}";
-                exit 1;
-            } else {
-                printf "{\"status\":\"enabled\",\"last_blacklist_update\":%s,\"user_entries\":%s,\"rules\":%s", UPDATE_STATUS, USER_ENTRIES_STATUS, rules_str;
-                exit 0;
-            };
-        }'
-    if [ $? -eq 0 ]; then
-        printf ",\"dnsmasq\":"
-        $NFT_CMD -j list set $NFT_TABLE "$NFTSET_DNSMASQ" 2> /dev/null
-        printf ",\"dnsmasq_user_instances\":["
-        for _inst in $USER_INSTANCES_ALL
-        do
-            $NFT_CMD -j list set $NFT_TABLE "${NFTSET_DNSMASQ}.${_inst}" 2> /dev/null
-            printf ","
-        done
-        printf "{\"dummy\": {}}]"
-        if [ "$BYPASS_MODE" = "1" ]; then
-            printf ",\"dnsmasq_bypass\":"
-            $NFT_CMD -j list set $NFT_TABLE "$NFTSET_BYPASS_FQDN" 2> /dev/null
-        fi
-        printf "}"
+    printf '],"dnsmasq":'
+    "$NFT_CMD" -j list set $NFT_TABLE d || return 1
+    if [ "$BYPASS_MODE" = 1 ]; then
+        printf ',"dnsmasq_bypass":'
+        "$NFT_CMD" -j list set $NFT_TABLE bd || return 1
     fi
+    printf '}\n'
 }

@@ -1,0 +1,9 @@
+#!/bin/sh
+
+# cgi-exec streams stdout but does not return stderr or the process exit code.
+case "$1" in
+	start) /etc/init.d/ruantiblock start 2>&1 ;;
+	stop|restart|update) /usr/bin/ruantiblock "$1" 2>&1 ;;
+	*) exit 2 ;;
+esac
+printf '\n%d\n' "$?"

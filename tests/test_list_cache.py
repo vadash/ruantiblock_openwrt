@@ -28,8 +28,8 @@ class ListCacheTests(unittest.TestCase):
             "tmp",
         ):
             (self.root / directory).mkdir(parents=True, exist_ok=True)
-        (self.root / "etc/config/ruantiblock").write_text("config ruantiblock 'config'\n")
-        (self.root / "etc/ruantiblock/ruantiblock.conf").write_text("PROXY_MODE=1\n")
+        (self.root / "etc/config/ruantiblock").write_text("config main 'config'\n option schema_version '3'\n")
+        (self.root / "etc/ruantiblock/user_entries").write_text("old.example\n")
         (self.root / "usr/bin/ruantiblock").write_text("#!/bin/sh\n")
         (self.root / "usr/libexec/ruantiblock/parser").write_text("#!/bin/sh\n")
         self.environment = os.environ.copy()
@@ -155,7 +155,7 @@ class ListCacheTests(unittest.TestCase):
     def test_changed_inputs_replace_fresh_cache(self):
         self.assertEqual(self.run_cache("save").returncode, 0)
         original = self.cache.read_bytes()
-        (self.root / "etc/ruantiblock/ruantiblock.conf").write_text("PROXY_MODE=2\n")
+        (self.root / "etc/ruantiblock/user_entries").write_text("new.example\n")
         (self.root / "var/ruantiblock/ruantiblock.ip").write_text("new inputs list\n")
 
         saved = self.run_cache("save")
@@ -191,7 +191,7 @@ class ListCacheTests(unittest.TestCase):
 
     def test_incompatible_cache_warns_and_leaves_runtime_until_successful_save(self):
         self.assertEqual(self.run_cache("save").returncode, 0)
-        (self.root / "etc/ruantiblock/ruantiblock.conf").write_text("PROXY_MODE=3\n")
+        (self.root / "etc/ruantiblock/bypass_entries").write_text("direct.example\n")
         runtime = self.root / "var/ruantiblock/ruantiblock.ip"
         runtime.write_text("current runtime list\n")
 
@@ -265,7 +265,7 @@ class ListCacheTests(unittest.TestCase):
     def test_readable_incomplete_archive_is_not_published(self):
         self.assertEqual(self.run_cache("save").returncode, 0)
         original = self.cache.read_bytes()
-        (self.root / "etc/ruantiblock/ruantiblock.conf").write_text("PROXY_MODE=2\n")
+        (self.root / "etc/ruantiblock/user_entries").write_text("new.example\n")
         script = '''
 tar() {
     case " $* " in
@@ -327,7 +327,7 @@ set -- save
         self.assertEqual(self.run_cache("save").returncode, 0)
         runtime = self.root / "var/ruantiblock/ruantiblock.ip"
         for path, content in (
-            (self.root / "etc/config/ruantiblock", "option enabled '1'\n"),
+            (self.root / "etc/config/ruantiblock", "list entries_remote 'https://example.org/list'\n"),
             (self.root / "usr/libexec/ruantiblock/parser", "#!/bin/sh\nexit 0\n"),
         ):
             original = self.cache.read_bytes()
@@ -377,7 +377,9 @@ set -- restore
         uci_path = self.root / "etc/config/ruantiblock"
         uci_path.write_text(
             uci_path.read_text()
-            + "\toption enable_logging '0'\n\toption update_at_startup '0'\n\toption t_proxy_port_tcp '1200'\n"
+            + "\toption enable_logging '0'\n\toption update_at_startup '0'\n\toption t_proxy_port '1200'\n"
+            + "\toption enable_direct '1'\n\tlist direct_list '192.168.1.105'\n\toption reject_quic '0'\n"
+            + "\toption timeout_hours '12'\n\toption enable_entries_remote_proxy '1'\n"
         )
         (self.root / "var/ruantiblock/ruantiblock.ip").write_text("changed\n")
 
@@ -389,6 +391,22 @@ set -- restore
         self.assertEqual(saved.returncode, 0, saved.stderr)
         self.assertEqual(saved.stdout, "unchanged\n")
         self.assertEqual(self.cache.read_bytes(), original)
+
+    def test_archive_cannot_redirect_a_member_to_an_external_file(self):
+        self.assertEqual(self.run_cache("save").returncode, 0)
+        with tarfile.open(self.cache, "r:gz") as archive:
+            members = [(member, archive.extractfile(member).read()) for member in archive.getmembers()]
+        runtime = self.root / "var/ruantiblock/ruantiblock.ip"
+        with tarfile.open(self.cache, "w:gz") as archive:
+            for member, content in members:
+                if member.name == "data/ruantiblock.ip":
+                    member.type = tarfile.SYMTYPE
+                    member.linkname = str(runtime)
+                    member.size = 0
+                archive.addfile(member, io.BytesIO(content))
+        runtime.write_text("current runtime\n")
+        self.assertNotEqual(self.run_cache("restore").returncode, 0)
+        self.assertEqual(runtime.read_text(), "current runtime\n")
 
     def test_age_check_falls_back_when_stat_is_missing(self):
         self.assertEqual(self.run_cache("save").returncode, 0)

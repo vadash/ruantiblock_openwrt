@@ -1,274 +1,233 @@
-NFT_ALLOWED_HOSTS_CHAIN="allowed_hosts"
-NFT_BLLIST_CHAIN="blacklist"
-NFT_DNSMASQ_TIMEOUT_UPDATE_CHAIN="dnsmasq_timeout_update"
-NFT_MARK_CHAIN="mark_chain"
-NFT_LOCAL_CLIENTS_CHAIN="local_clients"
-NFT_FPROXY_CHAIN="fproxy_chain"
-NFT_ACTION_FILTER_CHAIN="action_filter"
-NFT_ACTION_NAT_CHAIN="action_nat"
-NFT_ACTION_NAT_LOCAL_CHAIN="action_nat_local"
-
-case "$ALLOWED_HOSTS_MODE" in
-    "1")
-        NFT_ALLOWED_HOSTS_PATTERN="ip saddr @${NFTSET_ALLOWED_HOSTS} jump ${NFT_BLLIST_CHAIN}"
-    ;;
-    "2")
-        NFT_ALLOWED_HOSTS_PATTERN="ip saddr != @${NFTSET_ALLOWED_HOSTS} jump ${NFT_BLLIST_CHAIN}"
-    ;;
-    *)
-        NFT_ALLOWED_HOSTS_PATTERN="jump ${NFT_BLLIST_CHAIN}"
-    ;;
-esac
-
-NFT_BATCH_FILE=""
-
-NftBatchBegin() {
-    NFT_BATCH_FILE=$(mktemp "${TMPDIR:-/tmp}/ruab-nft-batch.XXXXXX") || return 1
+NftLocalAddresses() {
+    local addresses
+    addresses=$($IP_CMD -4 addr list) || return 1
+    printf '%s\n' "$addresses" | awk '
+        BEGIN { printf "0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 240.0.0.0/4" }
+        $1 == "inet" { printf ", %s", $2 }
+    '
 }
 
-NftBatchCommit() {
-    local _rc=0
-    if [ -n "$NFT_BATCH_FILE" ]; then
-        if [ -s "$NFT_BATCH_FILE" ]; then
-            $NFT_CMD -f "$NFT_BATCH_FILE"
-            _rc=$?
-        fi
-        rm -f "$NFT_BATCH_FILE"
-        NFT_BATCH_FILE=""
-    fi
-    return $_rc
-}
-
-NftEmit() {
-    if [ -n "$NFT_BATCH_FILE" ]; then
-        printf '%s\n' "$*" >> "$NFT_BATCH_FILE"
-    else
-        printf '%s\n' "$*" | $NFT_CMD -f -
+NftRefreshRoute() {
+    $IP_CMD -4 route replace local default dev lo table 201 || return 1
+    $IP_CMD -4 rule del priority 1000 fwmark 8 table 201 2>/dev/null || :
+    if ! $IP_CMD -4 rule add priority 1000 fwmark 8 table 201; then
+        $IP_CMD -4 route del local default dev lo table 201
+        return 1
     fi
 }
 
-NftCmdWrapper() {
-    local _i=0 _attempts=10 _return_code=1
-    while [ $_i -lt $_attempts ]
-    do
-        if $*; then
-            _return_code=$?
-            break
-        fi
-        _i=$(($_i + 1))
+UpdateLocalIpSets() {
+    local addresses
+    addresses=$(NftLocalAddresses) || return 1
+    NftRefreshRoute || return 1
+    $NFT_CMD -f - <<EOF
+flush set $NFT_TABLE local_ip
+add element $NFT_TABLE local_ip { $addresses }
+EOF
+}
+
+NftPolicy() {
+    local rule="add rule $NFT_TABLE $1" action="$2" set
+    echo "$rule meta mark 255 accept"
+    echo "$rule ip daddr @local_ip accept"
+    if [ "$ENABLE_DIRECT" = 1 ]; then
+        echo "$rule ip saddr @direct counter accept"
+    fi
+    if [ "$BYPASS_MODE" = 1 ]; then
+        echo "$rule ip daddr @bi counter accept"
+        echo "$rule ip daddr @bd update @bd { ip daddr timeout ${TIMEOUT_HOURS}h } counter accept"
+    fi
+    if [ "$1" = downloads ]; then
+        echo "$rule $action"
+        return
+    fi
+    if [ "$ENABLE_FPROXY" = 1 ]; then
+        echo "$rule ip saddr @fproxy counter $action"
+    fi
+    echo "$rule ip daddr @d update @d { ip daddr timeout ${TIMEOUT_HOURS}h } counter $action"
+    for set in c i uc ui; do
+        echo "$rule ip daddr @$set counter $action"
     done
-    return $_return_code
 }
 
-NftRouteDelete() {
-    local _route_table_id=$1
-    $IP_CMD route flush table "$_route_table_id"
-    $IP_CMD rule del table "$_route_table_id"
-}
+NftBaseRules() {
+    local addresses="$1" set rule="add rule $NFT_TABLE" chain="add chain $NFT_TABLE"
+    echo "add table $NFT_TABLE"
+    for set in c uc bi local_ip; do
+        echo "add set $NFT_TABLE $set { type ipv4_addr; flags interval; auto-merge; }"
+    done
+    echo "add set $NFT_TABLE i { type ipv4_addr; size 1000000; flags dynamic; }"
+    for set in ui direct fproxy bllist_proxy; do
+        echo "add set $NFT_TABLE $set { type ipv4_addr; }"
+    done
+    for set in d bd; do
+        echo "add set $NFT_TABLE $set { type ipv4_addr; flags dynamic,timeout; timeout ${TIMEOUT_HOURS}h; size 65535; }"
+    done
+    echo "add element $NFT_TABLE local_ip { $addresses }"
+    if [ "$ENABLE_DIRECT" = 1 ] && [ -n "$DIRECT_LIST" ]; then
+        echo "add element $NFT_TABLE direct { $(printf '%s' "$DIRECT_LIST" | tr ' ' ',') }"
+    fi
+    if [ "$ENABLE_FPROXY" = 1 ] && [ -n "$FPROXY_LIST" ]; then
+        echo "add element $NFT_TABLE fproxy { $(printf '%s' "$FPROXY_LIST" | tr ' ' ',') }"
+    fi
 
-NftRouteAdd() {
-    local _vpn_ip _type="$1" _route_table_id=$2 _pkts_mark=$3 _if_vpn="$4" _vpn_gw_ip="$5"
-    if [ "$_type" = "lo" ]; then
-        if [ -d "/proc/sys/net/ipv4/conf/lo" ]; then
-            echo 0 > "/proc/sys/net/ipv4/conf/lo/rp_filter"
-        fi
-        NftRouteDelete "$_route_table_id" 2> /dev/null
-        $IP_CMD rule add fwmark "$_pkts_mark" table "$_route_table_id" priority "$LO_RULE_PRIO"
-        $IP_CMD route add local default dev lo table "$_route_table_id"
-
-        if [ $DEBUG -ge 1 ]; then
-            echo "  nft_functions.NftRouteAdd: ${IP_CMD} rule add fwmark ${_pkts_mark} table ${_route_table_id} priority ${LO_RULE_PRIO}" >&2
-            MakeLogRecord "debug" "nft_functions.NftRouteAdd: ${IP_CMD} rule add fwmark ${_pkts_mark} table ${_route_table_id} priority ${LO_RULE_PRIO}"
-            echo "  nft_functions.NftRouteAdd: ${IP_CMD} route add local default dev lo table ${_route_table_id}" >&2
-            MakeLogRecord "debug" "nft_functions.NftRouteAdd: ${IP_CMD} route add local default dev lo table ${_route_table_id}"
-        fi
-    else
-        if [ -n "$_vpn_gw_ip" ]; then
-            _vpn_ip="$_vpn_gw_ip"
+    echo "$chain selected"
+    echo "$rule selected meta l4proto tcp meta mark set 8"
+    if [ "$T_PROXY_ALLOW_UDP" = 1 ]; then
+        if [ "$REJECT_QUIC" = 1 ]; then
+            echo "$rule selected udp dport != 443 meta mark set 8"
         else
-            _vpn_ip=$($IP_CMD addr list dev "$_if_vpn" 2> /dev/null | $AWK_CMD '/inet/{f=($3 == "peer") ? 4 : 2; sub("/[0-9]{1,2}$", "", $f); print $f; exit}')
-        fi
-        if [ "$_type" = "vpn" ]; then
-            if [ -d "/proc/sys/net/ipv4/conf/${_if_vpn}" ]; then
-                echo 0 > "/proc/sys/net/ipv4/conf/${_if_vpn}/rp_filter"
-            fi
-            NftRouteDelete "$_route_table_id" 2> /dev/null
-            $IP_CMD rule add fwmark "$_pkts_mark" table "$_route_table_id" priority "$VPN_RULE_PRIO"
-
-            if [ $DEBUG -ge 1 ]; then
-                echo "  nft_functions.NftRouteAdd: ${IP_CMD} rule add fwmark ${_pkts_mark} table ${_route_table_id} priority ${VPN_RULE_PRIO}" >&2
-                MakeLogRecord "debug" "nft_functions.NftRouteAdd: ${IP_CMD} rule add fwmark ${_pkts_mark} table ${_route_table_id} priority ${VPN_RULE_PRIO}"
-            fi
-
-            if [ -n "$_vpn_ip" ]; then
-                $IP_CMD route add default via "$_vpn_ip" table "$_route_table_id" metric 100
-                if [ $? -ne 0 ]; then
-                    echo "  Error! An error occurred while adding the route. Routing table id=${_route_table_id}, VPN gateway IP=${_vpn_ip}" >&2
-                    MakeLogRecord "err" "Error! An error occurred while adding the route. Routing table id=${_route_table_id}, VPN gateway IP=${_vpn_ip}"
-                fi
-
-                if [ $DEBUG -ge 1 ]; then
-                    echo "  nft_functions.NftRouteAdd: ${IP_CMD} route add default via ${_vpn_ip} table ${_route_table_id}" >&2
-                    MakeLogRecord "debug" "nft_functions.NftRouteAdd: ${IP_CMD} route add default via ${_vpn_ip} table ${_route_table_id}"
-                fi
-            fi
-            $IP_CMD route add prohibit default table "$_route_table_id" metric 200
-
-            if [ $DEBUG -ge 1 ]; then
-                echo "  nft_functions.NftRouteAdd: ${IP_CMD} route add prohibit default table ${_route_table_id} metric 200" >&2
-                MakeLogRecord "debug" "nft_functions.NftRouteAdd: ${IP_CMD} route add prohibit default table ${_route_table_id} metric 200"
-            fi
+            echo "$rule selected meta l4proto udp meta mark set 8"
         fi
     fi
-}
-
-NftRouteStatus() {
-    local _route_table_id=$1
-    $IP_CMD route show table $_route_table_id 2> /dev/null | $AWK_CMD 'BEGIN {code=1} /^(default|local)/ {code=0} END {exit code}' && return 0
-    return 1
-}
-
-NftAddBaseChains() {
-    local _chain_prio_first=$1 _chain_prio_local=$2 _chain_prio_fproxy=$3 _set
-    NftEmit "add chain ${NFT_TABLE} ${NFT_LOCAL_CLIENTS_CHAIN} { type route hook output priority ${_chain_prio_local}; policy accept; }"
-    NftEmit "add chain ${NFT_TABLE} ${NFT_BLLIST_CHAIN}"
-    NftEmit "add chain ${NFT_TABLE} ${NFT_FPROXY_CHAIN} { type filter hook prerouting priority ${_chain_prio_fproxy}; policy accept; }"
-    NftEmit "add chain ${NFT_TABLE} ${NFT_ALLOWED_HOSTS_CHAIN} { type filter hook prerouting priority ${_chain_prio_first}; policy accept; }"
-    NftEmit "add rule ${NFT_TABLE} ${NFT_FPROXY_CHAIN} meta iif lo return"
-    NftEmit "add rule ${NFT_TABLE} ${NFT_FPROXY_CHAIN} ip daddr @${NFTSET_FPROXY_LOCAL} return"
-    NftEmit "add rule ${NFT_TABLE} ${NFT_ALLOWED_HOSTS_CHAIN} meta iif lo return"
-    if [ "$IGNORE_LOCAL_IP" = "1" ]; then
-        NftEmit "add rule ${NFT_TABLE} ${NFT_ALLOWED_HOSTS_CHAIN} ip daddr @${NFTSET_LOCAL_IP} return"
-    fi
-    NftEmit "add rule ${NFT_TABLE} ${NFT_ALLOWED_HOSTS_CHAIN} ${NFT_ALLOWED_HOSTS_PATTERN}"
-    if [ "$BYPASS_MODE" = "1" ]; then
-        for _set in "$NFTSET_BYPASS_IP" "$NFTSET_BYPASS_FQDN"
-        do
-            NftEmit "add rule ${NFT_TABLE} ${NFT_BLLIST_CHAIN} ip daddr @${_set} counter accept"
-        done
-    fi
-}
-
-NftAddLocalClientsRule() {
-    NftEmit "add rule ${NFT_TABLE} ${NFT_LOCAL_CLIENTS_CHAIN} jump ${NFT_BLLIST_CHAIN}"
-}
-
-NftDeleteBaseChains() {
-    $NFT_CMD delete chain $NFT_TABLE "$NFT_ALLOWED_HOSTS_CHAIN"
-    $NFT_CMD delete chain $NFT_TABLE "$NFT_LOCAL_CLIENTS_CHAIN"
-    $NFT_CMD delete chain $NFT_TABLE "$NFT_BLLIST_CHAIN"
-    $NFT_CMD delete chain $NFT_TABLE "$NFT_FPROXY_CHAIN"
-}
-
-NftAddActionChains() {
-    local _chain_prio_action=$1
-    NftEmit "add chain ${NFT_TABLE} ${NFT_ACTION_FILTER_CHAIN} { type filter hook prerouting priority ${_chain_prio_action}; policy accept; }"
-    NftEmit "add chain ${NFT_TABLE} ${NFT_ACTION_NAT_CHAIN} { type nat hook prerouting priority ${_chain_prio_action}; policy accept; }"
-    NftEmit "add chain ${NFT_TABLE} ${NFT_ACTION_NAT_LOCAL_CHAIN} { type nat hook output priority ${_chain_prio_action}; policy accept; }"
-}
-
-NftDeleteActionChains() {
-    $NFT_CMD delete chain $NFT_TABLE "$NFT_ACTION_FILTER_CHAIN"
-    $NFT_CMD delete chain $NFT_TABLE "$NFT_ACTION_NAT_CHAIN"
-    $NFT_CMD delete chain $NFT_TABLE "$NFT_ACTION_NAT_LOCAL_CHAIN"
-}
-
-NftInstanceAdd() {
-    local _i _inst _first_chain_type _t_proxy_statement _chain_action_type _set
-
-    for _i in "_name" "_pkts_mark" "_proxy_mode" "_tor_trans_port" "_route_table_id" "_if_vpn" "_t_proxy_type" "_t_proxy_port_tcp" "_t_proxy_port_udp" "_t_proxy_allow_udp" "_enable_bllist_proxy" "_enable_fproxy" "_vpn_gw_ip"
-    do
-        eval "local $_i=$1"
-        shift
-    done
-
-    _inst="$_name"
-    if [ "$_name" = " " ]; then
-        _name=""
-    else
-        _name=".${_name}"
+    echo "$chain blacklist"
+    NftPolicy blacklist 'goto selected'
+    echo "$chain downloads"
+    NftPolicy downloads 'goto selected'
+    echo "$chain deliver"
+    echo "$rule deliver meta l4proto tcp tproxy to :$T_PROXY_PORT accept"
+    if [ "$T_PROXY_ALLOW_UDP" = 1 ]; then
+        echo "$rule deliver meta l4proto udp tproxy to :$T_PROXY_PORT accept"
     fi
 
-    if [ $DEBUG -ge 1 ]; then
-        echo "  nft_functions.NftInstanceAdd.args: _name=${_name} _pkts_mark=${_pkts_mark} _proxy_mode=${_proxy_mode} _tor_trans_port=${_tor_trans_port} _route_table_id=${_route_table_id} _if_vpn=${_if_vpn} _t_proxy_type=${_t_proxy_type} _t_proxy_port_tcp=${_t_proxy_port_tcp} _t_proxy_port_udp=${_t_proxy_port_udp} _t_proxy_allow_udp=${_t_proxy_allow_udp} _enable_bllist_proxy=${_enable_bllist_proxy} _enable_fproxy=${_enable_fproxy} _vpn_gw_ip=${_vpn_gw_ip}" >&2
-        MakeLogRecord "debug" "nft_functions.NftInstanceAdd.args: _name=${_name} _pkts_mark=${_pkts_mark} _proxy_mode=${_proxy_mode} _tor_trans_port=${_tor_trans_port} _route_table_id=${_route_table_id} _if_vpn=${_if_vpn} _t_proxy_type=${_t_proxy_type} _t_proxy_port_tcp=${_t_proxy_port_tcp} _t_proxy_port_udp=${_t_proxy_port_udp} _t_proxy_allow_udp=${_t_proxy_allow_udp} _enable_bllist_proxy=${_enable_bllist_proxy} _enable_fproxy=${_enable_fproxy} _vpn_gw_ip=${_vpn_gw_ip}"
+    echo "$chain lan_in { type filter hook prerouting priority mangle; policy accept; }"
+    echo "$rule lan_in iifname \"lo\" meta mark 8 goto deliver"
+    echo "$rule lan_in iifname != \"${LAN_DEVICE:-br-lan}\" iifname != \"${LAN_DEVICE:-br-lan}.*\" return"
+    echo "$rule lan_in jump blacklist"
+    echo "$rule lan_in meta mark 8 goto deliver"
+    echo "$chain output_route { type route hook output priority mangle; policy accept; }"
+    echo "$rule output_route meta l4proto tcp ip daddr @bllist_proxy goto downloads"
+    if [ "$PROXY_LOCAL_CLIENTS" = 1 ]; then
+        echo "$rule output_route jump blacklist"
     fi
 
-    if [ "$NFTSET_DNSMASQ_TIMEOUT_UPDATE" = "1" ]; then
-        _nft_dnsmasq_rule_target="${NFT_DNSMASQ_TIMEOUT_UPDATE_CHAIN}${_name}"
-    else
-        _nft_dnsmasq_rule_target="${NFT_MARK_CHAIN}${_name}"
-    fi
-
-    NftEmit "add chain ${NFT_TABLE} ${NFT_MARK_CHAIN}${_name}"
-    NftEmit "add chain ${NFT_TABLE} ${NFT_DNSMASQ_TIMEOUT_UPDATE_CHAIN}${_name}"
-    NftEmit "add rule ${NFT_TABLE} ${NFT_DNSMASQ_TIMEOUT_UPDATE_CHAIN}${_name} ct state new set update ip daddr @${NFTSET_DNSMASQ}${_name}"
-    NftEmit "add rule ${NFT_TABLE} ${NFT_DNSMASQ_TIMEOUT_UPDATE_CHAIN}${_name} jump ${NFT_MARK_CHAIN}${_name}"
-
-    if [ "$_proxy_mode" = "3" ]; then
-        if [ "$_t_proxy_type" = "1" ]; then
-            NftEmit "add rule ${NFT_TABLE} ${NFT_ACTION_FILTER_CHAIN} meta l4proto tcp meta mark ${_pkts_mark} tproxy to :${_t_proxy_port_tcp} comment \"${_inst}\""
-            if [ "$_t_proxy_allow_udp" = "1" ]; then
-                NftEmit "add rule ${NFT_TABLE} ${NFT_ACTION_FILTER_CHAIN} meta l4proto udp meta mark ${_pkts_mark} tproxy to :${_t_proxy_port_udp} comment \"${_inst}\""
-            fi
-        else
-            NftEmit "add rule ${NFT_TABLE} ${NFT_ACTION_NAT_CHAIN} meta l4proto tcp meta mark ${_pkts_mark} redirect to :${_t_proxy_port_tcp} comment \"${_inst}\""
-            NftEmit "add rule ${NFT_TABLE} ${NFT_ACTION_NAT_LOCAL_CHAIN} meta l4proto tcp meta mark ${_pkts_mark} redirect to :${_t_proxy_port_tcp} comment \"${_inst}\""
-            if [ "$_t_proxy_allow_udp" = "1" ]; then
-                NftEmit "add rule ${NFT_TABLE} ${NFT_ACTION_NAT_CHAIN} meta l4proto udp meta mark ${_pkts_mark} redirect to :${_t_proxy_port_udp} comment \"${_inst}\""
-                NftEmit "add rule ${NFT_TABLE} ${NFT_ACTION_NAT_LOCAL_CHAIN} meta l4proto udp meta mark ${_pkts_mark} redirect to :${_t_proxy_port_udp} comment \"${_inst}\""
-            fi
+    # Reject is not legal in prerouting. Leave QUIC unmarked and classify it at forward/output.
+    if [ "$REJECT_QUIC" = 1 ]; then
+        echo "$chain quic"
+        NftPolicy quic 'reject with icmp type port-unreachable'
+        echo "$chain lan_quic { type filter hook forward priority mangle; policy accept; }"
+        echo "$rule lan_quic iifname != \"${LAN_DEVICE:-br-lan}\" iifname != \"${LAN_DEVICE:-br-lan}.*\" return"
+        echo "$rule lan_quic udp dport 443 jump quic"
+        if [ "$PROXY_LOCAL_CLIENTS" = 1 ]; then
+            echo "$chain output_quic { type filter hook output priority filter - 1; policy accept; }"
+            echo "$rule output_quic udp dport 443 jump quic"
         fi
-    elif [ "$_proxy_mode" != "2" ]; then
-        NftEmit "add rule ${NFT_TABLE} ${NFT_ACTION_NAT_CHAIN} meta l4proto tcp meta mark ${_pkts_mark} redirect to :${_tor_trans_port} comment \"${_inst}\""
-        NftEmit "add rule ${NFT_TABLE} ${NFT_ACTION_NAT_LOCAL_CHAIN} meta l4proto tcp meta mark ${_pkts_mark} redirect to :${_tor_trans_port} comment \"${_inst}\""
-    fi
-
-    NftEmit "add rule ${NFT_TABLE} ${NFT_MARK_CHAIN}${_name} mark set ${_pkts_mark}"
-    if [ "$_proxy_mode" != "2" -a "$_proxy_mode" != "3" ]; then
-        NftEmit "add rule ${NFT_TABLE} ${NFT_BLLIST_CHAIN} ip daddr @${NFTSET_ONION}${_name} counter goto ${NFT_MARK_CHAIN}${_name} comment \"${_inst}\""
-    fi
-    if [ "$_enable_fproxy" = "1" ]; then
-        NftEmit "add rule ${NFT_TABLE} ${NFT_FPROXY_CHAIN} ip saddr @${NFTSET_FPROXY}${_name} counter goto ${NFT_MARK_CHAIN}${_name} comment \"${_inst}\""
-    fi
-
-    for _set in "${NFTSET_CIDR}${_name}" "${NFTSET_IP}${_name}"
-    do
-        NftEmit "add rule ${NFT_TABLE} ${NFT_BLLIST_CHAIN} ip daddr @${_set} counter goto ${NFT_MARK_CHAIN}${_name} comment \"${_inst}\""
-    done
-    NftEmit "add rule ${NFT_TABLE} ${NFT_BLLIST_CHAIN} ip daddr @${NFTSET_DNSMASQ}${_name} counter goto ${_nft_dnsmasq_rule_target} comment \"${_inst}\""
-
-    if [ "$_proxy_mode" = "2" ]; then
-        NftRouteAdd vpn $_route_table_id $_pkts_mark "$_if_vpn" "$_vpn_gw_ip"
-    elif [ "$_proxy_mode" = "3" -a "$_t_proxy_type" = "1" ]; then
-        NftRouteAdd lo $_route_table_id $_pkts_mark
-    fi
-
-    if [ "$_enable_bllist_proxy" = "1" ]; then
-        NftEmit "add rule ${NFT_TABLE} ${NFT_LOCAL_CLIENTS_CHAIN} ip daddr @${NFTSET_BLLIST_PROXY}${_name} counter goto ${NFT_MARK_CHAIN}${_name} comment \"${_inst}\""
     fi
 }
 
-NftInstanceDelete() {
-    local _name="$1"
-    if [ -z "$_name" -o "$_name" = " " ]; then
-        _name=""
-    else
-        _name=".${_name}"
+SetNetConfig() {
+    local addresses
+    addresses=$(NftLocalAddresses) || return 1
+    NftRefreshRoute || return 1
+    if ! NftBaseRules "$addresses" | $NFT_CMD -f -; then
+        DropNetConfig
+        return 1
     fi
-    $NFT_CMD delete chain $NFT_TABLE "${NFT_DNSMASQ_TIMEOUT_UPDATE_CHAIN}${_name}"
-    $NFT_CMD delete chain $NFT_TABLE "${NFT_MARK_CHAIN}${_name}"
 }
 
-NftListBllistChain() {
-    $NFT_CMD -t list chain $NFT_TABLE "$NFT_BLLIST_CHAIN"
+DropNetConfig() {
+    local rc=0
+    $NFT_CMD delete table $NFT_TABLE || rc=1
+    $IP_CMD -4 rule del priority 1000 fwmark 8 table 201 || rc=1
+    $IP_CMD -4 route del local default dev lo table 201 || rc=1
+    return "$rc"
+}
+
+CheckStatus() {
+    $NFT_CMD -t list chain $NFT_TABLE blacklist >/dev/null 2>&1
 }
 
 NftListBllistChainJson() {
-    $NFT_CMD -t -j list chain $NFT_TABLE "$NFT_BLLIST_CHAIN"
+    $NFT_CMD -t -j list chain $NFT_TABLE blacklist
 }
 
-NftReturnStatus() {
-    $NFT_CMD -c add rule $NFT_TABLE "$NFT_ALLOWED_HOSTS_CHAIN" continue > /dev/null 2>&1
-    return $?
+FlushNftSets() {
+    local set
+    for set in "$@"; do
+        echo "flush set $NFT_TABLE $set"
+    done | $NFT_CMD -f -
+}
+
+UpdateBllistSets() {
+    local file set batch rc=1
+    if [ "${1:-}" = staged ]; then
+        set -- "$IP_DATA_FILE_TMP" "$IP_DATA_FILE_USER_INSTANCES_TMP" "$IP_DATA_FILE_BYPASS_TMP"
+    else
+        set -- "$IP_DATA_FILE" "$IP_DATA_FILE_USER_INSTANCES" "$IP_DATA_FILE_BYPASS"
+        [ -f "$1" ] && [ -f "$2" ] && [ -f "$3" ] || return 0
+    fi
+    for file in "$@"; do
+        [ -f "$file" ] || return 1
+    done
+    batch=$(mktemp "${TMPDIR:-/tmp}/ruantiblock.ip.XXXXXX") || return 1
+    # Build the entire transaction before invoking nft, including for empty presets.
+    if (
+        for set in c i uc ui bi; do
+            echo "flush set $NFT_TABLE $set" || exit 1
+        done
+        for file in "$@"; do
+            cat "$file" && echo || exit 1
+        done
+    ) > "$batch" && $NFT_CMD -f "$batch"; then
+        rc=0
+    fi
+    rm -f "$batch"
+    return "$rc"
+}
+
+SaveDynamicNftSets() {
+    local set tmp dump now sets=d
+    [ "$BYPASS_MODE" = 1 ] && sets='d bd'
+    mkdir -p "${DNSMASQ_SETS_CACHE_FILE%/*}" || return 1
+    tmp=$(mktemp "${DNSMASQ_SETS_CACHE_FILE}.XXXXXX") || return 1
+    dump=$(mktemp "${TMPDIR:-/tmp}/ruab-dynamic.XXXXXX") || { rm -f "$tmp"; return 1; }
+    now=$(date +%s)
+    for set in $sets; do
+        # Save last use, not a fresh timeout: powered-off time must count too.
+        if ! $NFT_CMD -n list set $NFT_TABLE "$set" > "$dump" || ! awk -v name="$set" -v now="$now" -v hours="$TIMEOUT_HOURS" '
+            BEGIN { RS="," }
+            function seconds(duration,    total, scale, amount) {
+                while (match(duration, /^[0-9]+(ms|[dhms])/)) {
+                    amount = substr(duration, 1, RLENGTH)
+                    duration = substr(duration, RLENGTH + 1)
+                    scale = (amount ~ /ms$/ ? 0 : amount ~ /d$/ ? 86400 : amount ~ /h$/ ? 3600 : amount ~ /m$/ ? 60 : 1)
+                    total += amount * scale
+                }
+                return total
+            }
+            {
+                for (i=2; i<NF; i++) {
+                    if ($i != "expires") continue
+                    ip = $(i-1)
+                    lifetime = hours * 3600
+                    if (i >= 4 && $(i-2) == "timeout") {
+                        lifetime = seconds($(i-1))
+                        ip = $(i-3)
+                    }
+                    remaining = seconds($(i+1))
+                    if (remaining > 0 && remaining <= lifetime)
+                        printf "%s %s %.0f\n", name, ip, now - lifetime + remaining
+                }
+            }
+        ' "$dump" >> "$tmp"; then
+            rm -f "$tmp" "$dump"
+            return 1
+        fi
+    done
+    rm -f "$dump"
+    mv -f "$tmp" "$DNSMASQ_SETS_CACHE_FILE" || { rm -f "$tmp"; return 1; }
+}
+
+RestoreDynamicNftSets() {
+    [ -s "$DNSMASQ_SETS_CACHE_FILE" ] || return 0
+    awk -v tbl="$NFT_TABLE" -v now="$(date +%s)" -v hours="$TIMEOUT_HOURS" -v bypass="$BYPASS_MODE" '
+        NF == 3 && ($1 == "d" || ($1 == "bd" && bypass == 1)) && $3 ~ /^[0-9]+$/ {
+            if (split($2, parts, "[.]") != 4) next
+            for (i=1; i<=4; i++) if (parts[i] !~ /^[0-9]+$/ || parts[i] > 255) next
+            age = now - $3
+            remaining = hours * 3600 - age
+            if (age < 0 || remaining <= 0) next
+            printf "add element %s %s { %s timeout %sh expires %ds }\n", tbl, $1, $2, hours, remaining
+        }
+    ' "$DNSMASQ_SETS_CACHE_FILE" | $NFT_CMD -f -
 }

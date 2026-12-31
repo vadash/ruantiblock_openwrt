@@ -29,7 +29,7 @@ jobs:
           core_release="$(awk -F= '/^PKG_RELEASE:=/ {print $2}' ruantiblock/Makefile)"
           test -n "$core_version"
           test -n "$core_release"
-          for makefile in ruantiblock/Makefile luci-app-ruantiblock/Makefile ruantiblock-mod-lua/Makefile ruantiblock-mod-py/Makefile; do
+          for makefile in ruantiblock/Makefile luci-app-ruantiblock/Makefile; do
             version="$(awk -F= '/^PKG_VERSION:=/ {print $2}' "$makefile")"
             release="$(awk -F= '/^PKG_RELEASE:=/ {print $2}' "$makefile")"
             test -n "$version"
@@ -54,6 +54,8 @@ jobs:
             ruantiblock/files/usr/share/ruantiblock \
             ruantiblock/files/etc/init.d ruantiblock/files/etc/hotplug.d/iface \
             -type f -print0 | xargs -0 -n 1 sh -n
+          sh -n luci-app-ruantiblock/root/usr/libexec/ruantiblock-luci
+          for js in luci-app-ruantiblock/htdocs/luci-static/resources/view/ruantiblock/*.js; do node --check "$js"; done
 
       - name: Install GNU coreutils
         shell: bash

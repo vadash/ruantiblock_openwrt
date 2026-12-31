@@ -1,43 +1,45 @@
 {
 	"luci-app-ruantiblock": {
-		"description": "Grant access to ruantiblock procedures",
+		"description": "Grant access to Ruantiblock settings and service controls",
 		"read": {
 			"cgi-io": [ "exec" ],
 			"file": {
-				"/usr/libexec/ruantiblock": [ "list" ],
-				"/etc/ruantiblock/fqdn_filter": [ "read" ],
-				"/etc/ruantiblock/ip_filter": [ "read" ],
-				"/etc/ruantiblock/user_lists/*": [ "read" ],
+				"/etc/ruantiblock/user_entries": [ "read" ],
 				"/etc/ruantiblock/bypass_entries": [ "read" ],
-				"/etc/ruantiblock/gr_excluded_nets": [ "read" ],
-				"/etc/ruantiblock/gr_excluded_sld": [ "read" ],
-				"/var/run/ruantiblock.token": [ "read" ],
-				"/etc/tor/torrc": [ "read" ],
 				"/etc/crontabs/root": [ "read" ],
-				"/usr/bin/ruantiblock*": [ "exec" ],
+				"/usr/bin/ruantiblock raw-status": [ "exec" ],
+				"/usr/bin/ruantiblock html-info": [ "exec" ],
+				"/sbin/logread": [ "list" ],
+				"/usr/sbin/logread": [ "list" ],
+				"/usr/libexec/logread-ubox": [ "list" ],
 				"/sbin/logread -e ruantiblock:": [ "exec" ],
 				"/usr/sbin/logread -e ruantiblock:": [ "exec" ],
-				"/usr/libexec/logread-ubox -e ruantiblock:": [ "exec" ],
-				"/tmp": [ "list" ]
+				"/usr/libexec/logread-ubox -e ruantiblock:": [ "exec" ]
 			},
-			"uci": [ "network", "ruantiblock" ],
+			"uci": [ "ruantiblock", "network", "wireless" ],
 			"ubus": {
-				"luci": [ "getInitList", "setInitAction" ],
-				"service": [ "list" ]
+				"file": [ "read", "stat", "exec" ],
+				"luci": [ "getInitList" ],
+				"luci-rpc": [ "getHostHints", "getNetworkDevices", "getWirelessDevices", "getBoardJSON" ],
+				"network": [ "get_proto_handlers" ],
+				"network.interface": [ "dump" ]
 			}
 		},
 		"write": {
 			"file": {
-				"/etc/ruantiblock/fqdn_filter": [ "write" ],
-				"/etc/ruantiblock/ip_filter": [ "write" ],
-				"/etc/ruantiblock/user_lists/*": [ "write" ],
+				"/usr/libexec/ruantiblock-luci start": [ "exec" ],
+				"/usr/libexec/ruantiblock-luci stop": [ "exec" ],
+				"/usr/libexec/ruantiblock-luci restart": [ "exec" ],
+				"/usr/libexec/ruantiblock-luci update": [ "exec" ],
+				"/etc/ruantiblock/user_entries": [ "write" ],
 				"/etc/ruantiblock/bypass_entries": [ "write" ],
-				"/etc/ruantiblock/gr_excluded_nets": [ "write" ],
-				"/etc/ruantiblock/gr_excluded_sld": [ "write" ],
-				"/etc/tor/torrc": [ "write" ],
 				"/etc/crontabs/root": [ "write" ]
 			},
-			"uci": [ "ruantiblock" ]
+			"uci": [ "ruantiblock" ],
+			"ubus": {
+				"file": [ "write" ],
+				"luci": [ "setInitAction" ]
+			}
 		}
 	}
 }

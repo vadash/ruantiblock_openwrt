@@ -1,449 +1,272 @@
 msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
-"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n"
-"%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
-"Project-Id-Version: \n"
-"POT-Creation-Date: \n"
-"PO-Revision-Date: \n"
-"Last-Translator: \n"
-"Language-Team: \n"
-"MIME-Version: 1.0\n"
-"Content-Transfer-Encoding: 8bit\n"
 "Language: ru\n"
-"X-Generator: Poedit 2.0.6\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
-msgid "<code>!pattern</code> - entries that do not match the pattern."
-msgstr "<code>!шаблон</code> - записи не совпадающие с шаблоном."
+msgid "Add each HTTP or HTTPS URL separately. Up to four lists download at once."
+msgstr "Добавляйте ссылки HTTP или HTTPS по одной. Одновременно загружается до четырёх списков."
 
-msgid "2nd level domains that are excluded from optimization"
-msgstr "Домены 2-го уровня не подлежащие оптимизации"
+msgid "After applying changes, update the lists. If a download fails, the previous lists stay in use."
+msgstr "После применения изменений обновите списки. Если загрузка не удастся, продолжат действовать прежние списки."
 
-msgid "Add user entries to the blacklist when updating"
-msgstr "Добавлять записи пользователя в блэклист при обновлении"
+msgid "Always go direct"
+msgstr "Всегда напрямую"
 
-msgid "All"
-msgstr "Все"
+msgid "Always use Xray"
+msgstr "Всегда через Xray"
 
-msgid "All entries"
-msgstr "Все записи"
+msgid "Apply lists to router traffic"
+msgstr "Применять списки к трафику роутера"
 
-msgid "All entries except matching patterns"
-msgstr "Все записи, кроме соответствующих шаблонам"
+msgid "Bypass"
+msgstr "Исключения"
 
-msgid "All hosts except listed"
-msgstr "Все хосты, кроме перечисленных"
+msgid "Bypass destinations"
+msgstr "Адреса исключений"
 
-msgid "All traffic of the specified hosts passes through the proxy, without a blacklist"
-msgstr "Весь трафик указанных хостов проходит через прокси, без применения блэклиста"
+msgid "Bypass destinations always go direct, even for devices set to always use Xray."
+msgstr "Трафик к этим адресам идёт напрямую даже с устройств, для которых всегда используется Xray."
 
-msgid "Allows you to limit the hosts that are allowed to bypass blocking"
-msgstr "Позволяет ограничить хосты, которым разрешено обходить блокировки"
-
-msgid "An error occurred while trying to get the log size!"
-msgstr "Произошла ошибка при попытке получить размер лога!"
-
-msgid "Apply"
-msgstr "Применить"
-
-msgid "Apply pattern as regular expression"
-msgstr "Применять фильтр как регулярное выражение"
-
-msgid "Apply proxy rules to router application traffic"
-msgstr "Применять правила прокси к трафику приложений роутера"
-
-msgid "Auto refresh"
-msgstr "Автообновление"
-
-msgid "Blacklist module"
-msgstr "Модуль блэклиста"
-
-msgid "Blacklist sources"
-msgstr "Источники блэклиста"
-
-msgid "Blacklist update mode"
-msgstr "Режим обновления блэклиста"
-
-msgid "Blacklist updates"
-msgstr "Обновления блэклиста"
+msgid "Bypass networks and IP addresses"
+msgstr "Сети и IP-адреса из исключений"
 
 msgid "Bytes"
 msgstr "Байты"
 
-msgid "Cancel"
-msgstr "Отмена"
+msgid "Cannot access the update schedule: %s"
+msgstr "Ошибка доступа к расписанию обновлений: %s"
 
-msgid "Change dnsmasq config directory"
-msgstr "Изменить директорию конфигов dnsmasq"
+msgid "Cannot find logread."
+msgstr "Утилита logread не найдена."
 
-msgid "Changes have been saved."
-msgstr "Изменения сохранены."
+msgid "Cannot read service status: %s"
+msgstr "Не удалось получить состояние службы: %s"
 
-msgid "Clean up nftsets before updating blacklist"
-msgstr "Очищать nft-сеты перед обновлением блэклиста"
+msgid "Cannot read system log: %s"
+msgstr "Не удалось прочитать системный журнал: %s"
 
-msgid "Close"
-msgstr "Закрыть"
+msgid "Cannot refresh statistics: %s"
+msgstr "Не удалось обновить статистику: %s"
 
-msgid "Command failed"
-msgstr "Команда не выполнена"
+msgid "Change schedule"
+msgstr "Изменить расписание"
 
-msgid ""
-"Complete service shutdown, as well as deleting nftsets and blacklist data"
-msgstr "Полное выключение службы, а также удаление nft-сетов и данных блэклиста"
+msgid "Choose a known device or enter an IPv4 address. Other devices follow the lists. Switching a rule off keeps its addresses."
+msgstr "Выберите известное устройство или введите адрес IPv4. Для остальных устройств действуют списки. При отключении правила адреса сохраняются."
 
-msgid "Contents have been saved."
-msgstr "Содержимое сохранено."
+msgid "Command failed. Check the system log."
+msgstr "Команда не выполнена. Проверьте системный журнал."
 
-msgid "Convert cyrillic domains to punycode"
-msgstr "Конвертировать кириллические домены в punycode"
+msgid "DNS server for bypass domains"
+msgstr "DNS-сервер для доменов из исключений"
 
-msgid "Current schedule"
-msgstr "Текущее расписание"
+msgid "Daily"
+msgstr "Ежедневно"
 
-msgid "DNS server that is used for the user's FQDN entries"
-msgstr "DNS сервер для FQDN записей пользователя"
+msgid "Devices"
+msgstr "Устройства"
 
-msgid "DNS server that is used for the FQDN entries of exclusion list"
-msgstr "DNS сервер для FQDN записей списка исключений"
+msgid "Devices: %s is in both active lists. Remove it from one list or switch off one rule."
+msgstr "Устройства: адрес %s есть в обоих активных списках. Удалите его из одного списка или отключите одно правило."
 
-msgid "Day"
-msgstr "День"
+msgid "Direct devices"
+msgstr "Устройства без прокси"
 
-msgid "Description"
-msgstr "Описание"
+msgid "Disable at boot"
+msgstr "Отключить автозапуск"
 
-msgid "Disabled"
-msgstr "Отключено"
+msgid "Dnsmasq configuration directory"
+msgstr "Каталог конфигурации dnsmasq"
 
-msgid "Dismiss"
-msgstr "Закрыть"
+msgid "Domains"
+msgstr "Домены"
 
-msgid "Dnsmasq config directory"
-msgstr "Директория конфигов dnsmasq"
+msgid "Download remote lists through Xray"
+msgstr "Загружать удалённые списки через Xray"
 
-msgid "Download error"
-msgstr "Ошибка загрузки"
+msgid "Download the main list through Xray"
+msgstr "Загружать основной список через Xray"
 
-msgid "Download log"
-msgstr "Скачать журнал"
+msgid "Enable at boot"
+msgstr "Включить автозапуск"
 
-msgid "Downloading a blacklist via proxy"
-msgstr "Скачивать блэклист через прокси"
+msgid "Enable bypass"
+msgstr "Включить исключения"
 
-msgid "Downloading files via proxy"
-msgstr "Скачивать файлы через прокси"
+msgid "Enter a single IPv4 address for each device."
+msgstr "Для каждого устройства укажите отдельный адрес IPv4."
 
-msgid "Edit"
-msgstr "Изменить"
+msgid "Enter an HTTP or HTTPS URL."
+msgstr "Введите ссылку HTTP или HTTPS."
 
-msgid "Edit entries"
-msgstr "Изменить записи"
+msgid "Enter an IPv4 address"
+msgstr "Введите адрес IPv4"
 
-msgid "Enable"
-msgstr "Включить"
+msgid "Enter an IPv4 address or IPv4#port."
+msgstr "Введите адрес IPv4 или IPv4#порт."
 
-msgid "Enable FQDN filter"
-msgstr "Включить FQDN фильтр"
+msgid "Enter one domain, IPv4 address or CIDR network per line. Start comments with #."
+msgstr "По одному домену, адресу IPv4 или сети CIDR в строке. Начинайте комментарии с #."
 
-msgid "Enable IP filter"
-msgstr "Включить IP фильтр"
+msgid "Every %s days of the month"
+msgstr "Шаг по дням месяца: %s"
 
-msgid "Enable exclusion list"
-msgstr "Включить список исключений"
+msgid "Every %s hours"
+msgstr "Интервал в часах: %s"
 
-msgid "Enable full proxy mode"
-msgstr "Включить режим полного прокси"
-
-msgid "Enable user entries"
-msgstr "Включить записи пользователя"
-
-msgid "Enabled"
-msgstr "Включено"
-
-msgid "Entries"
-msgstr "Записи"
-
-msgid "Error"
-msgstr "Ошибка"
-
-msgid "Exclusion list"
-msgstr "Список исключений"
-
-msgid "Expecting:"
-msgstr "Ожидается:"
-
-msgid "FQDN filter"
-msgstr "Фильтр FQDN"
-
-msgid "FQDN filter type"
-msgstr "Тип FQDN фильтра"
-
-msgid "Facility"
-msgstr "Категория"
-
-msgid "Facilities"
-msgstr "Категории"
-
-msgid "Failed to get %s init status: %s"
-msgstr "Не удалось получить статус инициализации %s: %s"
-
-msgid "Filter settings"
-msgstr "Настройки фильтра"
-
-msgid "General settings"
-msgstr "Общие настройки"
-
-msgid "Get all entries"
-msgstr "Все записи"
-
-msgid "Get more entries"
-msgstr "Больше записей"
-
-msgid "HTML/XML error"
-msgstr "Ошибка HTML/XML"
-
-msgid "Host"
-msgstr "Хост"
-
-msgid "Host filter"
-msgstr "Фильтр хостов"
+msgid "Grant access to Ruantiblock settings and service controls"
+msgstr "Доступ к настройкам и управлению службой Ruantiblock"
 
 msgid "Hour"
 msgstr "Час"
 
-msgid "If less than the specified number of entries are received from the source, then the lists are not updated"
-msgstr "Если от источника получено меньше указанного количества записей, то списки не обновляются"
+msgid "Hourly"
+msgstr "Ежечасно"
 
-msgid "If not specified, the VPN interface address is used (or peer address for PPP protocols)"
-msgstr "Если не задан, используется адрес VPN интерфейса (или адрес пира для протоколов PPP)"
+msgid "IP lifetime (hours)"
+msgstr "Срок действия IP-адреса (часы)"
 
-msgid "IP address"
-msgstr "IP-адрес"
-
-msgid "IP addresses for full proxy mode"
-msgstr "IP-адреса для режима полного прокси"
-
-msgid "IP addresses for host filter"
-msgstr "IP-адреса для фильтра хостов"
-
-msgid "IP filter"
-msgstr "Фильтр IP"
-
-msgid "IP filter type"
-msgstr "Тип IP фильтра"
-
-msgid "IP limit"
-msgstr "Лимит IP адресов"
-
-msgid "IP restriction mode"
-msgstr "Режим ограничения IP адресов"
-
-msgid "IP subnet patterns (/24) that are excluded from optimization"
-msgstr "Шаблоны IP подсетей (/24) не подлежащих оптимизации"
-
-msgid "Instance"
-msgstr "Экземпляр"
+msgid "IPv4 address"
+msgstr "Адрес IPv4"
 
 msgid "Interval"
 msgstr "Интервал"
 
-msgid "Invalid regular expression"
-msgstr "Неправильное регулярное выражение"
+msgid "Last successful update: %s"
+msgstr "Последнее успешное обновление: %s"
 
-msgid "Last blacklist update"
-msgstr "Последнее обновление блэклиста"
+msgid "Leave empty for the default resolver or enter an IPv4 address with an optional #port."
+msgstr "Оставьте поле пустым для DNS-сервера по умолчанию или введите адрес IPv4. Порт можно указать через #."
 
-msgid "Last entries"
-msgstr "Последние записи"
+msgid "Lists"
+msgstr "Списки"
 
-msgid "Level"
-msgstr "Уровень"
+msgid "Lists updated."
+msgstr "Списки обновлены."
 
-msgid "List of hosts that are excluded from block bypass (always available directly)"
-msgstr "Список хостов, которые исключаются из обхода блокировок (всегда доступны напрямую)"
+msgid "Local list"
+msgstr "Локальный список"
 
-msgid "Loading"
-msgstr "Загрузка"
+msgid "Local, private and bypass destinations still go direct."
+msgstr "Трафик к локальным и частным адресам, а также к исключениям по-прежнему идёт напрямую."
 
-msgid "Log"
-msgstr "Лог"
+msgid "Main IP addresses"
+msgstr "IP-адреса основного списка"
 
-msgid "Logging events"
-msgstr "Записывать события в лог"
+msgid "Main list"
+msgstr "Основной список"
 
-msgid "Logging levels"
-msgstr "Уровни логирования"
-
-msgid "Logread not found"
-msgstr "Logread не найден"
-
-msgid "Main blacklist"
-msgstr "Основной блэклист"
-
-msgid "Main settings"
-msgstr "Основные настройки"
-
-msgid "Match-set"
-msgstr "Сет"
-
-msgid "Message"
-msgstr "Сообщение"
-
-msgid "Message filter"
-msgstr "Фильтр сообщений"
-
-msgid "Minimum allowed number of entries"
-msgstr "Минимально возможное количество записей"
+msgid "Main networks"
+msgstr "Сети основного списка"
 
 msgid "Minute"
 msgstr "Минута"
 
-msgid "Module settings"
-msgstr "Настройки модуля"
+msgid "Next"
+msgstr "Далее"
 
-msgid "More entries"
-msgstr "Больше записей"
+msgid "No Ruantiblock messages in the system log."
+msgstr "В системном журнале нет сообщений Ruantiblock."
 
-msgid "Name"
-msgstr "Имя"
+msgid "No addresses learned from DNS yet."
+msgstr "Адреса из DNS пока не получены."
 
-msgid "Nftables rules"
-msgstr "Правила Nftables"
+msgid "No scheduled updates"
+msgstr "Обновления не запланированы"
 
-msgid "No Sсhedule"
-msgstr "Нет расписания"
+msgid "Packets"
+msgstr "Пакеты"
 
-msgid "No changes to save."
-msgstr "Нет изменений для сохранения."
+msgid "Previous"
+msgstr "Назад"
 
-msgid "No data"
-msgstr "Нет данных"
+msgid "Read at %s"
+msgstr "Данные на %s"
 
-msgid "No entries available..."
-msgstr "Нет доступных записей..."
+msgid "Reading log…"
+msgstr "Чтение журнала…"
 
-msgid "Number of entries"
-msgstr "Кол-во записей"
+msgid "Reading service status…"
+msgstr "Проверка состояния службы…"
 
-msgid ""
-"One entry (IP, CIDR or FQDN) per line. In the FQDN records, you can specify "
-"the DNS server for resolving this domain (separated by a space). You can "
-"also comment out the lines (<code>#</code> is the first character of a line).<br /"
-">Examples:"
-msgstr ""
-"Одна запись (IP, CIDR или FQDN) на строку. В записях FQDN можно задать DNS-"
-"сервер для разрешения данного домена (через пробел). Также, можно "
-"комментировать строки (<code>#</code> - первый символ строки).<br />Примеры:"
+msgid "Reading statistics…"
+msgstr "Загрузка статистики…"
 
-msgid ""
-"One FQDN entry per line. You can also comment out the lines "
-"(<code>#</code> is the first character of a line).<br />Examples:"
-msgstr "Одна запись FQDN на строку. Также, можно "
-"комментировать строки (<code>#</code> - первый символ строки).<br />Примеры:"
+msgid "Refresh"
+msgstr "Обновить"
 
-msgid ""
-"One IP subnet pattern (/24) per line. You can also comment out the lines "
-"(<code>#</code> is the first character of a line).<br />Examples:"
-msgstr ""
-"Один шаблон IP подсети (/24) на строку Также, можно комментировать "
-"строки (<code>#</code> - первый символ строки).<br />Примеры:"
+msgid "Reject QUIC"
+msgstr "Отклонять QUIC"
 
-msgid "One of the following:"
-msgstr "Одно из следующих значений:"
+msgid "Reject UDP port 443 for selected traffic so clients can retry over TCP."
+msgstr "Для выбранного трафика отклонять UDP на порту 443, чтобы клиенты могли повторить запрос по TCP."
 
-msgid "Only entries matching patterns"
-msgstr "Только записи, соответствующие шаблонам"
+msgid "Remote lists"
+msgstr "Удалённые списки"
 
-msgid "Only listed hosts"
-msgstr "Только перечисленные хосты"
+msgid "Remove schedule"
+msgstr "Удалить расписание"
 
-msgid "Optional DNS resolver"
-msgstr "Альтернативный DNS резолвер"
+msgid "Resolved bypass domains"
+msgstr "IP-адреса доменов из исключений"
 
-msgid "Optional DNS resolver for '.onion' zone"
-msgstr "Дополнительный DNS резолвер для зоны '.onion'"
+msgid "Resolved list domains"
+msgstr "IP-адреса доменов из списков"
 
-msgid ""
-"Patterns can be strings or regular expressions. Each pattern in a separate "
-"line, the <code>#</code> symbol in the first position of a line will comment "
-"out the line.<br />Examples (dot is a special character):"
-msgstr ""
-"Шаблоны могут быть строками или регулярными выражениями. Каждый шаблон в "
-"отдельной строке, символ <code>#</code> в первой позиции строки - "
-"комментирует строку.<br />Примеры (точка - спецсимвол):"
-
-msgid ""
-"Patterns can be strings or regular expressions. Each pattern in a separate "
-"line, the <code>#</code> symbol in the first position of a line will comment "
-"out the line.<br />Examples:"
-msgstr ""
-"Шаблоны могут быть строками или регулярными выражениями. Каждый шаблон в "
-"отдельной строке, символ <code>#</code> в первой позиции строки - "
-"комментирует строку.<br />Примеры:"
-
-msgid "Pick IP addresses from blacklist by IP filter patterns"
-msgstr "Отбор IP адресов из блэклиста по шаблонам фильтра IP"
-
-msgid "Pick domains from blacklist by FQDN filter patterns"
-msgstr "Отбор  доменов из блэклиста по шаблонам фильтра FQDN"
-
-msgid "Protocol"
-msgstr "Протокол"
-
-msgid "Proxy mode"
-msgstr "Режим прокси"
-
-msgid "Proxy type"
-msgstr "Тип прокси"
-
-msgid "Reduces RAM consumption during update"
-msgstr "Уменьшает потребление оперативной памяти при обновлении"
-
-msgid "Refresh log"
-msgstr "Обновить лог"
-
-msgid "Reset"
-msgstr "Сбросить"
-
-msgid "Restriction the local network hosts that are allowed to bypass blocking"
-msgstr "Ограничение хостов локальной сети, которым разрешено обходить блокировки"
+msgid "Restart"
+msgstr "Перезапустить"
 
 msgid "Ruantiblock"
 msgstr "Ruantiblock"
 
-msgid "Run at startup"
-msgstr "Запуск при старте системы"
+msgid "Ruantiblock IP addresses only"
+msgstr "Только IP-адреса Ruantiblock"
 
-msgid "Save"
-msgstr "Сохранить"
+msgid "Ruantiblock domains and IP addresses"
+msgstr "Домены и IP-адреса Ruantiblock"
 
-msgid "Send UDP traffic to transparent proxy"
-msgstr "Отправлять в прозрачный прокси UDP-трафик"
+msgid "Ruantiblock needs a version 3 configuration. Complete migration before editing settings."
+msgstr "Для Ruantiblock нужна конфигурация версии 3. Завершите перенос перед изменением настроек."
 
-msgid "Service"
-msgstr "Служба"
+msgid "Rule"
+msgstr "Правило"
 
-msgid "Service action failed \"%s %s\": %s"
-msgstr "Не удалось выполнить действие службы \"%s %s\": %s"
+msgid "Running"
+msgstr "Работает"
 
-msgid "Set"
-msgstr "Установить"
+msgid "Scheduled updates"
+msgstr "Обновления по расписанию"
+
+msgid "Selected TCP traffic always uses Xray. Rejected QUIC traffic is not forwarded."
+msgstr "Выбранный TCP-трафик всегда идёт через Xray. Отклонённый трафик QUIC не пересылается."
+
+msgid "Send UDP through Xray"
+msgstr "Направлять UDP через Xray"
+
+msgid "Service command failed: %s %s"
+msgstr "Не удалось выполнить команду службы: %s %s"
+
+msgid "Service error"
+msgstr "Ошибка службы"
+
+msgid "Set schedule"
+msgstr "Задать расписание"
 
 msgid "Settings"
 msgstr "Настройки"
 
-msgid "Shutdown"
-msgstr "Выключение"
+msgid "Skip Xray even for listed destinations."
+msgstr "Не использовать Xray даже для адресов из списков."
 
-msgid "Skip marked packets"
-msgstr "Пропускать помеченные пакеты"
+msgid "Source"
+msgstr "Источник"
 
-msgid "Skip packets that have already been marked in previous rules"
-msgstr "Пропускать пакеты, которые уже были помечены в предыдущих правилах"
+msgid "Start"
+msgstr "Запустить"
 
-msgid "Sorting entries"
-msgstr "Сортировка записей"
+msgid "Start Ruantiblock to see statistics."
+msgstr "Запустите Ruantiblock для просмотра статистики."
 
 msgid "Starting"
 msgstr "Запускается"
@@ -451,181 +274,59 @@ msgstr "Запускается"
 msgid "Statistics"
 msgstr "Статистика"
 
-msgid "Statement in nftables rules"
-msgstr "Действие в правилах nftables"
+msgid "Stop"
+msgstr "Остановить"
 
-msgid "Status"
-msgstr "Статус"
+msgid "Stopped"
+msgstr "Остановлена"
 
-msgid "Subdomains limit"
-msgstr "Лимит субдоменов"
+msgid "System log"
+msgstr "Системный журнал"
 
-msgid "Summarize '/24' networks"
-msgstr "Суммировать '/24' подсети"
+msgid "Time left (seconds)"
+msgstr "Осталось (секунды)"
 
-msgid "Summarize IP ranges"
-msgstr "Суммировать IP диапазоны"
+msgid "Traffic by rule"
+msgstr "Трафик по правилам"
 
-msgid ""
-"The number of IP addresses in the subnet, upon reaching which the entire "
-"'/24' subnet is added to the list"
-msgstr ""
-"Количество IP адресов подсети, при достижении которого в список добавляется "
-"вся '/24' подсеть"
+msgid "Traffic to an address learned from DNS renews its lifetime."
+msgstr "При обращении к адресу, полученному из DNS, срок его действия продлевается."
 
-msgid ""
-"The number of subdomains in the domain, upon reaching which the entire 2nd "
-"level domain is added to the list"
-msgstr ""
-"Количество субдоменов, при достижении которого в список добавляется весь "
-"домен 2-го уровня"
+msgid "Unexpected service response."
+msgstr "Неожиданный ответ службы."
 
-msgid ""
-"The service will be disabled and all blacklist data will be deleted. "
-"Continue?"
-msgstr ""
-"Служба будет выключена и все данные блэклиста будут удалены. Продолжить?"
+msgid "Update lists"
+msgstr "Обновить списки"
 
-msgid "Time"
-msgstr "Время"
+msgid "Update lists at startup"
+msgstr "Обновлять списки при запуске"
 
-msgid "Timeout"
-msgstr "Таймаут"
+msgid "Update the lists to see source counts."
+msgstr "Обновите списки для просмотра числа записей по источникам."
 
-msgid "Timestamp"
-msgstr "Время"
+msgid "Updating lists"
+msgstr "Обновление списков"
 
-msgid "Timestamp filter"
-msgstr "Фильтр даты"
+msgid "Use my lists only"
+msgstr "Только мои списки"
 
-msgid "Tor configuration file"
-msgstr "Конфигурационный файл Tor"
+msgid "Use the same IPv4 port in Xray. Set the outbound mark to 255 to prevent loops."
+msgstr "Укажите тот же порт IPv4 в Xray. Чтобы избежать зацикливания, задайте метку 255 для исходящего трафика."
 
-msgid "Tor mode"
-msgstr "Режим Tor"
+msgid "User IP addresses"
+msgstr "Пользовательские IP-адреса"
 
-msgid "Transparent proxy"
-msgstr "Прозрачный прокси"
+msgid "User networks"
+msgstr "Пользовательские сети"
 
-msgid "Transparent proxy mode"
-msgstr "Режим прозрачного прокси"
+msgid "Uses router time. Changes take effect immediately and replace existing Ruantiblock update schedules."
+msgstr "Используется время роутера. Изменения вступят в силу сразу и заменят текущие расписания обновлений Ruantiblock."
 
-msgid "Transparent proxy port"
-msgstr "Порт прозрачного прокси"
+msgid "Write to the system log"
+msgstr "Записывать в системный журнал"
 
-msgid "Transparent proxy TCP port"
-msgstr "TCP порт прозрачного прокси"
+msgid "Xray TPROXY port"
+msgstr "Порт TPROXY в Xray"
 
-msgid "Transparent proxy UDP port"
-msgstr "UDP порт прозрачного прокси"
-
-msgid "Turn on if blacklist source is blocked"
-msgstr "Включите, если источник блэклиста заблокирован"
-
-msgid "Turn on if files are blocked"
-msgstr "Включите, если файлы заблокированы"
-
-msgid "Type a search pattern..."
-msgstr "Введите шаблон для поиска"
-
-msgid "Type of adding a VPN rule to the routing table"
-msgstr "Тип добавления правила VPN в таблицу маршрутизации"
-
-msgid "Unable to execute or read contents"
-msgstr "Невозможно выполнить или прочитать содержимое"
-
-msgid "Unable to load log data:"
-msgstr "Невозможно загрузить данные лога:"
-
-msgid "Unable to read the contents"
-msgstr "Невозможно прочитать содержимое"
-
-msgid "Unable to save the changes"
-msgstr "Невозможно сохранить изменения"
-
-msgid "Unable to save the contents"
-msgstr "Невозможно сохранить содержимое"
-
-msgid "Unsupported log format"
-msgstr "Неподдерживаемый формат лога"
-
-msgid "Update"
-msgstr "Обновить"
-
-msgid "Update at startup"
-msgstr "Обновление при запуске"
-
-msgid "Update blacklist"
-msgstr "Обновить блэклист"
-
-msgid "Update blacklist after system startup"
-msgstr "Обновлять блэклист после запуска системы"
-
-msgid "Updating"
-msgstr "Обновление"
-
-msgid "URLs of remote user entries file"
-msgstr "URL удалённых файлов записей пользователя"
-
-msgid "Use optional DNS resolver"
-msgstr "Использовать альтернативный  DNS резолвер"
-
-msgid "User entries"
-msgstr "Записи пользователя"
-
-msgid "VPN gateway IP address"
-msgstr "IP адрес шлюза VPN"
-
-msgid "VPN interface"
-msgstr "VPN интерфейс"
-
-msgid "VPN mode"
-msgstr "Режим VPN"
-
-msgid "VPN routing error! Need restart"
-msgstr "Ошибка маршрутизации VPN! Необходим перезапуск"
-
-msgid "all"
-msgstr "все"
-
-msgid "ascending"
-msgstr "по возрастанию"
-
-msgid "default"
-msgstr "по умолчанию"
-
-msgid "descending"
-msgstr "по убыванию"
-
-msgid "disabled"
-msgstr "отключен"
-
-msgid "e.g:"
-msgstr "прим:"
-
-msgid "hotplug.d - default option for many VPN applications that supported by OpenWrt."
-msgstr "hotplug.d - стандартная опция для многих VPN-приложений поддерживаемых в OpenWrt."
-
-msgid "net pattern"
-msgstr "шаблон сети"
-
-msgid "none (user entries only)"
-msgstr "нет (только записи пользователя)"
-
-msgid "requires installed blacklist module"
-msgstr "необходим установленный модуль блэклиста"
-
-msgid "user entries only"
-msgstr "только записи пользователя"
-
-msgid "ruab_route_check - script that regularly checks an entry in the routing table."
-msgstr "ruab_route_check - скрипт, который регулярно проверяет запись в таблице маршрутизации."
-
-msgid "valid IP address"
-msgstr "верный IP-адрес"
-
-msgid "valid address#port"
-msgstr "верный IP-адрес#порт"
-
-msgid "valid URL"
-msgstr "верный URL"
+msgid "Xray devices"
+msgstr "Устройства через Xray"

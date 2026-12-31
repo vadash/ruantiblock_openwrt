@@ -1,40 +1,44 @@
+# OpenWrt's config_get preserves list items as data, including URL query strings.
+. /lib/functions.sh
+config_load ruantiblock || return 1
+config_get schema config schema_version
+[ "$schema" = 3 ] || { Error 'Expected a migrated version 3 configuration'; return 1; }
+config_get T_PROXY_PORT config t_proxy_port 1100
+config_get TIMEOUT_HOURS config timeout_hours 24
+config_get DNSMASQ_CONFDIR config dnsmasq_confdir "$DNSMASQ_CONFDIR"
+config_get BLLIST_PRESET config bllist_preset ruantiblock-fqdn
+config_get BYPASS_ENTRIES_DNS config bypass_entries_dns
+config_get ENTRIES_REMOTE config entries_remote
+config_get DIRECT_LIST config direct_list
+config_get FPROXY_LIST config fproxy_list
+config_get_bool ENABLE_DIRECT config enable_direct 0
+config_get_bool ENABLE_FPROXY config enable_fproxy 0
+config_get_bool PROXY_LOCAL_CLIENTS config proxy_local_clients 1
+config_get_bool T_PROXY_ALLOW_UDP config t_proxy_allow_udp 0
+config_get_bool REJECT_QUIC config reject_quic 1
+config_get_bool BYPASS_MODE config bypass_mode 0
+config_get_bool ENABLE_LOGGING config enable_logging 1
+config_get_bool ENABLE_BLLIST_PROXY config enable_bllist_proxy 0
+config_get_bool ENABLE_ENTRIES_REMOTE_PROXY config enable_entries_remote_proxy 0
+# config_get clears the export flag. The parser and snapshot helper run in child processes.
+export ENTRIES_REMOTE BYPASS_MODE BYPASS_ENTRIES_DNS ENABLE_LOGGING DNSMASQ_CONFDIR
+LAN_DEVICE=$(uci -q get network.lan.device) || LAN_DEVICE=br-lan
+case "$LAN_DEVICE" in ''|*[!a-zA-Z0-9_.:-]*) Error 'Invalid LAN device'; return 1 ;; esac
 
-UCI_SECTION="${NAME}.config"
-UCI_VARS="dnsmasq_confdir proxy_mode proxy_local_clients nftset_clear_sets allowed_hosts_mode allowed_hosts_list bypass_mode bypass_entries_dns enable_fproxy fproxy_list enable_bllist_proxy if_vpn vpn_gw_ip vpn_route_check tor_trans_port onion_dns_addr t_proxy_type t_proxy_port_tcp t_proxy_port_udp t_proxy_allow_udp enable_logging bllist_min_entries bllist_module bllist_preset bllist_ip_limit bllist_summarize_ip bllist_summarize_cidr bllist_ip_filter bllist_ip_filter_type bllist_sd_limit bllist_fqdn_filter bllist_fqdn_filter_type bllist_enable_idn bllist_alt_nslookup bllist_alt_dns_addr update_at_startup"
-UCI_CMD="$(which uci)"
-if [ $? -ne 0 ]; then
-    echo " Error! UCI doesn't exists" >&2
-    exit 1
-fi
-AWK_CMD="awk"
-
-eval $($UCI_CMD show "$UCI_SECTION" | $AWK_CMD -v UCI_VARS="$UCI_VARS" '
-        BEGIN {
-            split(UCI_VARS, split_array, " ");
-            for(i in split_array)
-                vars_array[split_array[i]]="";
-        }
-        {
-            match($0, /^[^=]+/);
-            end  = RSTART + RLENGTH;
-            name = substr($0, RSTART, end - 1);
-            val  = substr($0, end + 1);
-            sub(/^.*[.]/, "", name);
-            gsub(/["\047]/, "", val);
-            if(name in vars_array) {
-                print toupper(name) "=\"" val "\"";
-                delete vars_array[name];
-            };
-        }
-        END {
-            if(length(vars_array) > 0) {
-                for(i in vars_array)
-                    print toupper(i) "=\"""\"";
-            };
-        }')
-
-. /lib/functions/network.sh
-network_get_subnet subnet_lan "lan"
-if [ -n "$subnet_lan" ]; then
-    FPROXY_PRIVATE_NETS="${subnet_lan} ${FPROXY_PRIVATE_NETS}"
-fi
+case "$T_PROXY_PORT:$TIMEOUT_HOURS" in
+    *[!0-9:]*|*:*:*|:*|*:) Error 'Invalid Xray port or IP lifetime'; return 1 ;;
+esac
+[ "$T_PROXY_PORT" -ge 1 ] && [ "$T_PROXY_PORT" -le 65535 ] && [ "$TIMEOUT_HOURS" -ge 1 ] && [ "$TIMEOUT_HOURS" -le 1193 ] || {
+    Error 'Expected port 1-65535 and IP lifetime 1-1193 hours'; return 1
+}
+case "$DNSMASQ_CONFDIR" in
+    /*/../*|*/..|*[!a-zA-Z0-9_./-]*) Error 'Invalid dnsmasq directory'; return 1 ;;
+    /*) ;;
+    *) Error 'Expected an absolute dnsmasq directory'; return 1 ;;
+esac
+printf '%s\n' "$DIRECT_LIST" "$FPROXY_LIST" | awk '
+    { for (i=1;i<=NF;i++) {
+        if (split($i,a,"[.]") != 4) exit 1
+        for (j=1;j<=4;j++) if (a[j] !~ /^(0|[1-9][0-9]*)$/ || a[j]+0>255) exit 1
+    } }
+' || { Error 'Device lists require individual IPv4 addresses'; return 1; }

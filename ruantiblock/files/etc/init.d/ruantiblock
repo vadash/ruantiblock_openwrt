@@ -67,7 +67,7 @@ start() {
 	fi
 	$APP_EXEC start
 	_start_rc=$?
-	/etc/init.d/dnsmasq restart
+	/etc/init.d/dnsmasq restart || _start_rc=1
 	[ -x "$BOOTGUARD_INIT" ] && "$BOOTGUARD_INIT" stop >/dev/null 2>&1
 	if [ -x "$BOOTGUARD_INIT" ] && /etc/init.d/ruantiblock enabled >/dev/null 2>&1; then
 		"$BOOTGUARD_INIT" enabled >/dev/null 2>&1 || "$BOOTGUARD_INIT" enable >/dev/null 2>&1
@@ -75,6 +75,7 @@ start() {
 	if [ $_start_rc -eq 0 -a "$_update_at_startup" = "1" ]; then
 		(sleep "$STARTUP_UPDATE_DELAY"; $APP_EXEC update > /dev/null) >/dev/null 2>&1 &
 	fi
+	return "$_start_rc"
 }
 
 stop() {
@@ -86,5 +87,6 @@ restart() {
 }
 
 reload() {
+	[ "$($APP_EXEC raw-status)" = 0 ] || return 0
 	$APP_EXEC reload
 }

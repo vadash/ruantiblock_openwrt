@@ -1,0 +1,307 @@
+#!/bin/sh
+set -eu
+umask 077
+root=${RUAB_ROOT:-}
+config=$root/etc/config/ruantiblock
+inputs=$root/etc/ruantiblock
+backup=$root/etc/ruantiblock-backup-v2
+stage=$root/tmp/ruantiblock-migrate
+cache=$root/usr/libexec/ruantiblock/ruab_list_cache
+
+fail() {
+    echo "ruantiblock: migration refused: $*" >&2
+    exit 1
+}
+
+convert_config() {
+    cp -p "$config" "$stage/config"
+    awk -v dir="$stage" '
+    function reject(msg) {
+        print "Incompatible ruantiblock config: " msg > "/dev/stderr"
+        bad = 1
+        exit 1
+    }
+    function value(s,k,d) { return (s,k) in opt ? opt[s,k] : d }
+    function flag(s,k,d, v) {
+        v = value(s,k,d)
+        if (v !~ /^[01]$/) reject(s "." k)
+        return v+0
+    }
+    function emit(k,v) { printf "\toption %s \047%s\047\n", k,v }
+    function devices(values,kind,active, a,n,i,j,b,ip) {
+        n = split(values,a," ")
+        for (i=1;i<=n;i++) {
+            ip = a[i]
+            if (split(ip,b,/[.]/) != 4) reject(ip)
+            for (j=1;j<=4;j++) if (b[j] !~ /^(0|[1-9][0-9]*)$/ || b[j]+0 > 255) reject(ip)
+            if (active && (ip in policy) && policy[ip] != kind) reject("conflicting device " ip)
+            if (active) policy[ip] = kind
+            if (!seen[kind,ip]++) printf "\tlist %s_list \047%s\047\n", kind,ip
+        }
+    }
+    /^[[:space:]]*(#|$)/ {next}
+    {
+        key = $2
+        if (key !~ /^[a-zA-Z0-9_]+$/ || $0 ~ /[$`\\]/) reject("unsupported syntax at line " NR)
+        v = $0
+        sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+/, "", v)
+        sub(/[[:space:]]+$/, "", v)
+        if (v ~ /^\047[^\047]*\047$/ || v ~ /^"[^"]*"$/) v = substr(v,2,length(v)-2)
+        else if (v ~ /[[:space:]\047"]/) reject("quoting at line " NR)
+        if (v ~ /[\047"]/) reject("embedded quote at line " NR)
+        if ($1 == "config") {
+            if (v !~ /^[a-zA-Z0-9_]+$/ || section[v]++) reject("section at line " NR)
+            s = v
+            if (key == "user_instance" && s != "config") names[++count] = s
+            else if (key != "main" || s != "config") reject(key)
+        } else if (length(s) && ($1 == "option" || $1 == "list")) {
+            if ((s,key) in opt) {
+                if ($1 != "list") reject("duplicate " key)
+                opt[s,key] = opt[s,key] " " v
+            } else opt[s,key] = v
+        } else reject("line " NR)
+    }
+    END {
+        if (bad) exit 1
+        main = "config"
+        if (value(main,"schema_version",2) != 2) reject("schema_version")
+        port = value(main,"t_proxy_port_tcp",1100)
+        udp = flag(main,"t_proxy_allow_udp",0)
+        if (port !~ /^[1-9][0-9]*$/ || port+0 > 65535) reject("t_proxy_port_tcp")
+        mode = value(main,"allowed_hosts_mode",0)
+        if (mode !~ /^[02]$/) reject("allowed_hosts_mode")
+        preset = value(main,"bllist_preset","")
+        if (!length(preset)) preset = "none"
+        if (preset !~ /^(none|ruantiblock-fqdn|ruantiblock-ip)$/ || length(opt[main,"bllist_module"])) reject("blacklist generator")
+        print "config main \047config\047"
+        emit("schema_version",3)
+        emit("t_proxy_port",port)
+        emit("t_proxy_allow_udp",udp)
+        emit("reject_quic",1)
+        emit("timeout_hours",24)
+        emit("bllist_preset",preset)
+        emit("proxy_local_clients",flag(main,"proxy_local_clients",0))
+        emit("enable_logging",flag(main,"enable_logging",1))
+        emit("update_at_startup",flag(main,"update_at_startup",0))
+        emit("enable_bllist_proxy",flag(main,"enable_bllist_proxy",0))
+        emit("bypass_mode",flag(main,"bypass_mode",0))
+        if (length(opt[main,"bypass_entries_dns"])) emit("bypass_entries_dns",opt[main,"bypass_entries_dns"])
+        dns = value(main,"dnsmasq_confdir","/var/dnsmasq.d")
+        if (dns == "") dns = "/var/dnsmasq.d"
+        if (dns !~ /^\/[a-zA-Z0-9_.\/-]+$/ || dns ~ /\/\.\.($|\/)/) reject("dnsmasq_confdir")
+        emit("dnsmasq_confdir",dns)
+        print dns > (dir "/dnsdir")
+        emit("enable_direct",mode == 2 ? 1 : 0)
+        devices(opt[main,"allowed_hosts_list"],"direct",mode == 2)
+        full = flag(main,"enable_fproxy",0)
+        hosts = opt[main,"fproxy_list"]
+        names[0] = main
+        for (i=0;i<=count;i++) {
+            s = names[i]
+            if (i && !flag(s,"u_enabled",0)) continue
+            prefix = i ? "u_" : ""
+            if (value(s,prefix "proxy_mode",1) != 3 || value(s,prefix "t_proxy_type",0) != 1) reject(s " requires Xray TPROXY")
+            if (value(s,prefix "t_proxy_port_tcp",1100) != port || flag(s,prefix "t_proxy_allow_udp",0) != udp ||
+                (udp && value(s,prefix "t_proxy_port_udp",1100) != port)) reject(s " conflicting Xray ports or UDP policy")
+            if (!i) continue
+            if (length(opt[s,"u_entries_dns"])) reject(s " custom DNS")
+            if (flag(s,"u_enable_fproxy",0)) {
+                if (!full && length(hosts)) reject("disabled full-proxy devices would become active")
+                full = 1
+                hosts = hosts " " opt[s,"u_fproxy_list"]
+            }
+            print s > (dir "/names")
+            n = split(opt[s,"u_entries_remote"],urls," ")
+            if (n) {
+                p = flag(s,"u_enable_entries_remote_proxy",0)
+                if (hasProxy && proxy != p) reject(s " conflicting download policy")
+                proxy = p
+                hasProxy = 1
+            }
+            for (j=1;j<=n;j++) {
+                url = urls[j]
+                if (url !~ /^https?:\/\/[^\/[:space:]]+/) reject(s " invalid URL")
+                if (!remote[url]++) printf "\tlist entries_remote \047%s\047\n",url
+            }
+        }
+        emit("enable_entries_remote_proxy",proxy+0)
+        emit("enable_fproxy",full)
+        devices(hosts,"fproxy",full)
+    }' "$config" > "$stage/config"
+    : > "$stage/user_entries"
+    while IFS= read -r name; do
+        file=$inputs/user_lists/$name
+        [ -f "$file" ] || continue
+        awk '{print}' "$file" >> "$stage/user_entries"
+    done < "$stage/names"
+}
+
+convert_lists() {
+    # The legacy bypass payload also flushed the DNS set on every static refresh.
+    sed '/^flush set ip r bd$/d' "$stage/data/ruantiblock_bypass.ip" > "$stage/data/bypass.new"
+    mv "$stage/data/bypass.new" "$stage/data/ruantiblock_bypass.ip"
+    user=$stage/data/ruantiblock_user_instances.ip
+    dns=$stage/dns/01-ruantiblock_user_instances.dnsmasq
+    status=$stage/data/user_entries_status
+    awk '
+    FILENAME == ARGV[1] {active[$1]=1; next}
+    function check(name) { if (!(substr(name,3) in active)) exit 1 }
+    BEGIN {print "flush set ip r uc\nflush set ip r ui"}
+    /^flush set ip r [ci]\.[A-Za-z0-9_]+$/ {check($5); next}
+    /^table ip r \{$|^}$|^[[:space:]]*$/ {next}
+    /^set [ci]\.[A-Za-z0-9_]+ / {
+        check($2)
+        if (!index($0,"elements=")) next
+        sub(/^.*elements=\{/,""); sub(/,?\};\}$/,"")
+        if ($0 !~ /^[0-9.,\/]+$/) exit 1
+        n=split($0,a,",")
+        for (i=1;i<=n;i++) if (!seen[a[i]]++) {
+            target = index(a[i],"/") ? "uc" : "ui"
+            print "add element ip r " target " { " a[i] " }"
+        }
+        next
+    }
+    {exit 1}' "$stage/names" "$user" > "$user.new"
+    mv "$user.new" "$user"
+    awk '
+    FILENAME == ARGV[1] {active[$1]=1; next}
+    /^nftset=/ {
+        split($0,fields,/#d\./)
+        if (!(fields[2] in active)) exit 1
+        sub(/#d\.[A-Za-z0-9_]+$/,"#d")
+    }
+    !seen[$0]++' "$stage/names" "$dns" > "$dns.new"
+    mv "$dns.new" "$dns"
+    awk '
+    FILENAME == ARGV[1] {active[$1]=1; next}
+    FILENAME == ARGV[2] {
+        if ($2 == "entries_remote") {gsub(/\047/,"",$3); urls[++n]=$3; expected[$3]=1}
+        next
+    }
+    {
+        name=$4; sub(/:.*/,"",name); sub(/^[^:]*:/,"",$4)
+        if (!(name in active) || NF != 4 || $1 !~ /^[0-9]+$/ || $2 !~ /^[0-9]+$/ || $3 !~ /^[0-9]+$/) exit 1
+        if ($4 == "local") {c+=$1; i+=$2; d+=$3}
+        else if ($4 in expected && $1+$2+$3 > 0) result[$4]=$0
+        else exit 1
+    }
+    END {
+        print c+0,i+0,d+0,"local"
+        for (j=1;j<=n;j++) {
+            if (!(urls[j] in result)) exit 1
+            print result[urls[j]]
+        }
+    }' "$stage/names" "$stage/config" "$status" > "$status.new"
+    mv "$status.new" "$status"
+}
+
+stage_live() {
+    local file=$1 dest=$2 source
+    [ -f "$file" ] || fail "incomplete live payload: $file"
+    for source in "$config" "$inputs/bypass_entries" "$inputs"/user_lists/*; do
+        [ ! "$source" -nt "$file" ] || fail "live list predates $source"
+    done
+    cp -p "$file" "$dest/"
+}
+
+prepare() {
+    [ ! -e "$stage" ] || fail "unfinished migration at $stage"
+    [ -f "$config" ] || return 0
+    if awk '$1=="option" && $2=="schema_version" {gsub(/[\047"]/ ,"",$3); if ($3==3) done=1} END {exit !done}' "$config"; then
+        return 0
+    fi
+    [ ! -e "$backup" ] || fail "previous backup exists at $backup"
+    mkdir "$stage" || fail "unfinished migration at $stage"
+    trap 'rm -rf "$stage"' EXIT
+    : > "$stage/names"
+    convert_config
+    mkdir "$stage/data" "$stage/dns"
+    if [ -e "$inputs/cache/lists.tar.gz" ]; then
+        DATA_DIR=$stage/data DNSMASQ_CONFDIR=$stage/dns sh "$cache" restore || fail "invalid or stale snapshot"
+    else
+        dnsdir=$root$(cat "$stage/dnsdir")
+        for file in "$root/var/ruantiblock"/ruantiblock*.ip "$root/var/ruantiblock"/*update_status "$root/var/ruantiblock/user_entries_status" "$dnsdir"/0[012]-ruantiblock*.dnsmasq; do
+            [ -f "$file" ] || continue
+            for name in ruantiblock.ip ruantiblock_bypass.ip ruantiblock_user_instances.ip update_status user_entries_status; do
+                stage_live "$root/var/ruantiblock/$name" "$stage/data"
+            done
+            for name in 00-ruantiblock_bypass.dnsmasq 01-ruantiblock_user_instances.dnsmasq 02-ruantiblock.dnsmasq; do
+                stage_live "$dnsdir/$name" "$stage/dns"
+            done
+            break
+        done
+    fi
+    if [ -f "$stage/data/update_status" ]; then
+        [ -s "$stage/data/update_status" ] || fail "missing processed list status"
+        convert_lists
+    fi
+    mkdir "$backup"
+    trap 'rm -rf "$stage" "$backup"' EXIT
+    cp -p "$config" "$backup/config"
+    cp -pR "$inputs" "$backup/ruantiblock"
+    if [ ! -f "$inputs/cache/lists.tar.gz" ] && [ -f "$stage/data/update_status" ]; then
+        cp -pR "$root/var/ruantiblock" "$backup/data"
+        mkdir "$backup/dns"
+        cp -p "$dnsdir"/0[012]-ruantiblock*.dnsmasq "$backup/dns/"
+    fi
+    trap - EXIT
+    echo "ruantiblock: original configuration and lists saved in $backup" >&2
+}
+
+rollback() {
+    cp -p "$stage/previous.config" "$config.migrate" && mv -f "$config.migrate" "$config"
+    if [ -f "$stage/previous.entries" ]; then
+        cp -p "$stage/previous.entries" "$inputs/user_entries"
+    else
+        rm -f "$inputs/user_entries"
+    fi
+    rm -f "$inputs/user_entries.migrate"
+    if [ -f "$stage/published" ]; then
+        if [ -f "$backup/ruantiblock/cache/lists.tar.gz" ]; then
+            cp -p "$backup/ruantiblock/cache/lists.tar.gz" "$inputs/cache/lists.tar.gz"
+        else
+            rm -f "$inputs/cache/lists.tar.gz"
+        fi
+        rm -f "$stage/published"
+    fi
+    echo "ruantiblock: publish failed; fix the error and retry ruab_migrate commit" >&2
+}
+
+commit() {
+    [ -d "$stage" ] || return 0
+    [ -f "$backup/config" ] || fail "missing upgrade backup"
+    if [ -f "$backup/ruantiblock/bypass_entries" ]; then
+        if [ ! -e "$inputs/bypass_entries" ]; then
+            cp -p "$backup/ruantiblock/bypass_entries" "$inputs/bypass_entries"
+        else
+            cmp -s "$inputs/bypass_entries" "$backup/ruantiblock/bypass_entries" || fail "bypass entries changed during upgrade"
+        fi
+    fi
+    cp -p "$config" "$stage/previous.config"
+    if [ -f "$inputs/user_entries" ]; then
+        cp -p "$inputs/user_entries" "$stage/previous.entries"
+    fi
+    trap rollback EXIT
+    cp -p "$stage/config" "$config.migrate"
+    cp -p "$stage/user_entries" "$inputs/user_entries.migrate"
+    mv -f "$inputs/user_entries.migrate" "$inputs/user_entries"
+    mv -f "$config.migrate" "$config"
+    if [ -f "$stage/data/update_status" ]; then
+        DATA_DIR=$stage/data DNSMASQ_CONFDIR=$stage/dns sh "$cache" save
+        : > "$stage/published"
+        dnsdir=$root$(cat "$stage/dnsdir")
+        if [ -f "$root/var/ruantiblock/update_status" ] || [ -f "$dnsdir/01-ruantiblock_user_instances.dnsmasq" ]; then
+            DATA_DIR=$root/var/ruantiblock DNSMASQ_CONFDIR=$dnsdir sh "$cache" restore
+        fi
+    fi
+    trap - EXIT
+    rm -f "$inputs/cache/dnsmasq_sets.nft"
+    rm -rf "$stage"
+}
+
+case ${1:-migrate} in
+    prepare) prepare ;;
+    commit) commit ;;
+    migrate) prepare; commit ;;
+    *) fail "usage: ruab_migrate [prepare|commit]" ;;
+esac

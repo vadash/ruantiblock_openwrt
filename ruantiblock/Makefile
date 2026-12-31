@@ -5,7 +5,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=ruantiblock
-PKG_VERSION:=2.3.0
+PKG_VERSION:=3.0.0
 PKG_RELEASE:=1
 PKG_MAINTAINER:=gSpot <https://github.com/gSpotx2f/ruantiblock_openwrt>
 
@@ -17,7 +17,7 @@ define Package/$(PKG_NAME)
   TITLE:=Ruantiblock
   URL:=https://github.com/gSpotx2f/ruantiblock_openwrt
   PKGARCH:=all
-  DEPENDS:=+dnsmasq-full +kmod-nft-tproxy
+  DEPENDS:=+dnsmasq-full +kmod-nft-tproxy +ca-bundle
 endef
 
 define Package/$(PKG_NAME)/description
@@ -25,17 +25,8 @@ endef
 
 define Package/$(PKG_NAME)/conffiles
 /etc/config/ruantiblock
-/etc/ruantiblock/ruantiblock.conf
-/etc/ruantiblock/fqdn_filter
-/etc/ruantiblock/ip_filter
 /etc/ruantiblock/bypass_entries
-/etc/ruantiblock/gr_excluded_nets
-/etc/ruantiblock/gr_excluded_sld
-/etc/ruantiblock/user_lists/list1
-/etc/ruantiblock/user_lists/list2
-/etc/ruantiblock/user_lists/list3
-/etc/ruantiblock/user_lists/list4
-/etc/ruantiblock/user_lists/list5
+/etc/ruantiblock/user_entries
 endef
 
 define Build/Configure
@@ -53,27 +44,15 @@ define Package/$(PKG_NAME)/install
 	$(INSTALL_DIR) $(1)/etc/hotplug.d/iface
 	$(INSTALL_BIN) ./files/etc/hotplug.d/iface/40-ruantiblock $(1)/etc/hotplug.d/iface/40-ruantiblock
 	$(INSTALL_DIR) $(1)/etc/ruantiblock
-	$(INSTALL_CONF) ./files/etc/ruantiblock/ruantiblock.conf $(1)/etc/ruantiblock/ruantiblock.conf
-	$(INSTALL_DATA) ./files/etc/ruantiblock/fqdn_filter $(1)/etc/ruantiblock/fqdn_filter
-	$(INSTALL_DATA) ./files/etc/ruantiblock/ip_filter $(1)/etc/ruantiblock/ip_filter
 	$(INSTALL_DATA) ./files/etc/ruantiblock/bypass_entries $(1)/etc/ruantiblock/bypass_entries
-	$(INSTALL_DATA) ./files/etc/ruantiblock/gr_excluded_nets $(1)/etc/ruantiblock/gr_excluded_nets
-	$(INSTALL_DATA) ./files/etc/ruantiblock/gr_excluded_sld $(1)/etc/ruantiblock/gr_excluded_sld
-	$(INSTALL_DIR) $(1)/etc/ruantiblock/user_lists
-	$(INSTALL_DATA) ./files/etc/ruantiblock/user_lists/list1 $(1)/etc/ruantiblock/user_lists/list1
-	$(INSTALL_DATA) ./files/etc/ruantiblock/user_lists/list2 $(1)/etc/ruantiblock/user_lists/list2
-	$(INSTALL_DATA) ./files/etc/ruantiblock/user_lists/list3 $(1)/etc/ruantiblock/user_lists/list3
-	$(INSTALL_DATA) ./files/etc/ruantiblock/user_lists/list4 $(1)/etc/ruantiblock/user_lists/list4
-	$(INSTALL_DATA) ./files/etc/ruantiblock/user_lists/list5 $(1)/etc/ruantiblock/user_lists/list5
+	$(INSTALL_CONF) ./files/etc/ruantiblock/user_entries $(1)/etc/ruantiblock/user_entries
 	$(INSTALL_DIR) $(1)/usr/share/ruantiblock
 	$(INSTALL_DATA) ./files/usr/share/ruantiblock/blacklist_sources $(1)/usr/share/ruantiblock/blacklist_sources
 	$(INSTALL_DATA) ./files/usr/share/ruantiblock/config_script $(1)/usr/share/ruantiblock/config_script
-	$(INSTALL_DATA) ./files/usr/share/ruantiblock/config_script_user_instances $(1)/usr/share/ruantiblock/config_script_user_instances
 	$(INSTALL_DATA) ./files/usr/share/ruantiblock/info_output $(1)/usr/share/ruantiblock/info_output
 	$(INSTALL_DATA) ./files/usr/share/ruantiblock/nft_functions $(1)/usr/share/ruantiblock/nft_functions
-	$(INSTALL_DATA) ./files/usr/share/ruantiblock/user_instances_common $(1)/usr/share/ruantiblock/user_instances_common
 	$(INSTALL_DIR) $(1)/usr/libexec/ruantiblock
-	$(INSTALL_BIN) ./files/usr/libexec/ruantiblock/ruab_route_check $(1)/usr/libexec/ruantiblock/ruab_route_check
+	$(INSTALL_BIN) ./files/usr/libexec/ruantiblock/ruab_migrate $(1)/usr/libexec/ruantiblock/ruab_migrate
 	$(INSTALL_BIN) ./files/usr/libexec/ruantiblock/ruab_list_cache $(1)/usr/libexec/ruantiblock/ruab_list_cache
 	$(INSTALL_BIN) ./files/usr/libexec/ruantiblock/ruab_parser_user_entries $(1)/usr/libexec/ruantiblock/ruab_parser_user_entries
 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
@@ -92,6 +71,10 @@ STATE_FILE="$${PREFIX}/tmp/ruantiblock.opkg-state"
 
 rm -f "$$STATE_FILE"
 if [ "$$1" = "upgrade" ]; then
+	# Only the old cache verifier and its input files exist before unpacking.
+	RUAB_ROOT="$$PREFIX" sh -s prepare <<'RUAB_MIGRATION' || exit 1
+$(file <./files/usr/libexec/ruantiblock/ruab_migrate)
+RUAB_MIGRATION
 	ENABLED=0
 	RUNNING=0
 	if [ -x "$$FILE_INIT_SCRIPT" ] && "$$FILE_INIT_SCRIPT" enabled >/dev/null 2>&1; then
@@ -103,10 +86,15 @@ if [ "$$1" = "upgrade" ]; then
 			0|3|4) RUNNING=1 ;;
 		esac
 	fi
-	printf '%s\n%s\n' "$$ENABLED" "$$RUNNING" > "$$STATE_FILE"
+	printf '%s\n%s\n' "$$ENABLED" "$$RUNNING" > "$$STATE_FILE" || exit 1
+	if [ -x "$$FILE_MAIN_SCRIPT" ]; then
+		if [ -d "$${PREFIX}/tmp/ruantiblock-migrate" ] || [ ! -f "$${PREFIX}/etc/config/ruantiblock" ]; then
+			"$$FILE_MAIN_SCRIPT" destroy || exit 1
+		elif [ "$$RUNNING" = 1 ]; then
+			"$$FILE_MAIN_SCRIPT" stop || exit 1
+		fi
+	fi
 fi
-
-[ -x "$$FILE_MAIN_SCRIPT" ] && "$$FILE_MAIN_SCRIPT" destroy
 
 exit 0
 endef
@@ -147,6 +135,9 @@ FILE_BOOTGUARD_SCRIPT="$${PREFIX}/etc/init.d/ruantiblock-bootguard"
 STATE_FILE="$${PREFIX}/tmp/ruantiblock.opkg-state"
 
 if [ "$$1" = "configure" ] && [ -f "$$STATE_FILE" ]; then
+	if [ -d "$${PREFIX}/tmp/ruantiblock-migrate" ]; then
+		RUAB_ROOT="$$PREFIX" sh "$${PREFIX}/usr/libexec/ruantiblock/ruab_migrate" commit || exit 1
+	fi
 	ENABLED=0
 	RUNNING=0
 	{
@@ -154,11 +145,13 @@ if [ "$$1" = "configure" ] && [ -f "$$STATE_FILE" ]; then
 		read -r RUNNING
 	} < "$$STATE_FILE"
 	if [ "$$ENABLED" = "1" ] && [ -x "$$FILE_INIT_SCRIPT" ]; then
-		"$$FILE_INIT_SCRIPT" enable
-		[ -x "$$FILE_BOOTGUARD_SCRIPT" ] && "$$FILE_BOOTGUARD_SCRIPT" enable
+		"$$FILE_INIT_SCRIPT" enable || exit 1
+		if [ -x "$$FILE_BOOTGUARD_SCRIPT" ]; then
+			"$$FILE_BOOTGUARD_SCRIPT" enable || exit 1
+		fi
 	fi
 	if [ "$$RUNNING" = "1" ] && [ -x "$$FILE_INIT_SCRIPT" ]; then
-		"$$FILE_INIT_SCRIPT" start
+		"$$FILE_INIT_SCRIPT" start || exit 1
 	fi
 fi
 rm -f "$$STATE_FILE"

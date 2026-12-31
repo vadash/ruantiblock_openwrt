@@ -12,8 +12,6 @@ CUSTOM_CRON = "0 3 */3 * * /usr/bin/ruantiblock update\n15 4 * * * /usr/bin/othe
 PACKAGE_MAKEFILES = (
     "ruantiblock/Makefile",
     "luci-app-ruantiblock/Makefile",
-    "ruantiblock-mod-lua/Makefile",
-    "ruantiblock-mod-py/Makefile",
 )
 
 
@@ -83,6 +81,8 @@ printf 'cron:%s\\n' "$1" >> "$PREFIX/tmp/calls"
         )
         self.assertIsNotNone(match, f"missing {name} maintainer hook")
         body = match.group(1).replace("$$", "$")
+        migration = "files/usr/libexec/ruantiblock/ruab_migrate"
+        body = body.replace(f"$(file <./{migration})", (ROOT / "ruantiblock" / migration).read_text())
         script = self.prefix / "tmp" / name
         script.write_text(body)
         script.chmod(0o755)
@@ -92,7 +92,8 @@ printf 'cron:%s\\n' "$1" >> "$PREFIX/tmp/calls"
 
     def _run(self, hook, action):
         environment = os.environ.copy()
-        environment["PREFIX"] = str(self.prefix)
+        prefix = self.prefix.as_posix()
+        environment["PREFIX"] = f"/{prefix[0].lower()}{prefix[2:]}" if os.name == "nt" else prefix
         subprocess.run(
             ["sh", str(self._hook(hook)), action],
             check=True,
@@ -129,6 +130,44 @@ printf 'cron:%s\\n' "$1" >> "$PREFIX/tmp/calls"
         self.assertEqual((self.prefix / "tmp/running").read_text(), "0")
         self.assertNotIn("init:enable\n", self._calls())
         self.assertNotIn("init:start\n", self._calls())
+
+    def test_rejected_upgrade_never_stops_service_or_requires_new_binaries(self):
+        config = self.prefix / "etc/config/ruantiblock"
+        config.parent.mkdir()
+        config.write_text("config main 'config'\n option proxy_mode '2'\n")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self._run("preinst", "upgrade")
+        self.assertNotIn("main:destroy", self._calls())
+        self.assertFalse((self.prefix / "tmp/ruantiblock.opkg-state").exists())
+        self.assertIn("proxy_mode '2'", config.read_text())
+
+    def test_upgrade_stages_inputs_before_installing_new_helper(self):
+        config = self.prefix / "etc/config/ruantiblock"
+        config.parent.mkdir()
+        config.write_text("config main 'config'\n option proxy_mode '3'\n option t_proxy_type '1'\n"
+                          "config user_instance 'work'\n option u_enabled '1'\n option u_proxy_mode '3'\n"
+                          " option u_t_proxy_type '1'\n list u_entries_remote 'https://lists.example/work'\n")
+        old = self.prefix / "etc/ruantiblock/user_lists/work"
+        old.parent.mkdir(parents=True)
+        old.write_text("old.example\n")
+        self._run("preinst", "upgrade")
+        old.unlink()
+        helper = "usr/libexec/ruantiblock/ruab_migrate"
+        (self.prefix / helper).parent.mkdir(parents=True)
+        self._write_executable(helper, (ROOT / "ruantiblock/files" / helper).read_text())
+        self._run("postinst", "configure")
+        self.assertEqual((self.prefix / "etc/ruantiblock/user_entries").read_text(), "old.example\n")
+        self.assertIn("list entries_remote 'https://lists.example/work'", config.read_text())
+        self.assertIn("init:start", self._calls())
+
+    def test_subsequent_upgrade_does_not_destroy_the_verified_cache(self):
+        config = self.prefix / "etc/config/ruantiblock"
+        config.parent.mkdir()
+        config.write_text("config main 'config'\n option schema_version '3'\n")
+        self._upgrade()
+        self.assertNotIn("main:destroy", self._calls())
+        self.assertIn("main:stop", self._calls())
+        self.assertIn("init:start", self._calls())
 
     def test_upgrade_restarts_busy_service(self):
         (self.prefix / "tmp/running").write_text("3")
@@ -180,10 +219,10 @@ class PackageVersionTests(unittest.TestCase):
                 release = re.search(r"^PKG_RELEASE:=(.+)$", content, re.MULTILINE)
                 self.assertIsNotNone(version)
                 self.assertIsNotNone(release)
-                self.assertEqual(version.group(1), "2.3.0")
+                self.assertEqual(version.group(1), "3.0.0")
                 self.assertEqual(release.group(1), "1")
 
-    def test_release_validation_requires_all_four_package_versions(self):
+    def test_release_validation_requires_matching_core_and_luci_versions(self):
         workflow = (ROOT / ".github/workflows/build-packages.yml").read_text()
         step = re.search(
             r"- name: Validate release versions\n.*?run: \|\n(.*?)(?=\n      - name:)",
@@ -199,7 +238,7 @@ class PackageVersionTests(unittest.TestCase):
             for relative_path in PACKAGE_MAKEFILES:
                 makefile = directory / relative_path
                 makefile.parent.mkdir(parents=True, exist_ok=True)
-                version = "2.1.12" if relative_path == "ruantiblock-mod-lua/Makefile" else "2.2.0"
+                version = "3.0.1" if relative_path == "luci-app-ruantiblock/Makefile" else "3.0.0"
                 makefile.write_text(f"PKG_VERSION:={version}\nPKG_RELEASE:=1\n")
             mismatched = subprocess.run(
                 ["bash", "-e", "-o", "pipefail", "-c", commands],
@@ -210,7 +249,7 @@ class PackageVersionTests(unittest.TestCase):
             )
             self.assertNotEqual(mismatched.returncode, 0)
             for relative_path in PACKAGE_MAKEFILES:
-                (directory / relative_path).write_text("PKG_VERSION:=2.2.0\nPKG_RELEASE:=1\n")
+                (directory / relative_path).write_text("PKG_VERSION:=3.0.0\nPKG_RELEASE:=1\n")
             matching = subprocess.run(
                 ["bash", "-e", "-o", "pipefail", "-c", commands],
                 cwd=directory,
