@@ -43,6 +43,13 @@ jobs:
             exit 1
           fi
 
+      - name: Install build tools
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y coreutils aria2
+          install --version | grep -E 'GNU|uutils'
+
       - name: Test package lifecycle hooks
         shell: bash
         run: python -m unittest discover -s tests -v
@@ -57,13 +64,6 @@ jobs:
           awk -f ruantiblock/files/usr/libexec/ruantiblock/ruab_ipv4.awk </dev/null
           sh -n luci-app-ruantiblock/root/usr/libexec/ruantiblock-luci
           for js in luci-app-ruantiblock/htdocs/luci-static/resources/view/ruantiblock/*.js; do node --check "$js"; done
-
-      - name: Install GNU coreutils
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y coreutils
-          install --version | grep -E 'GNU|uutils'
 
       - name: Resolve OpenWrt SDK
         id: sdk
@@ -88,7 +88,7 @@ jobs:
       - name: Restore SDK archive cache
         id: sdk-cache
         timeout-minutes: 2
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/sdk-cache/${{ steps.sdk.outputs.file }}
           key: openwrt-sdk-${{ runner.os }}-${{ steps.sdk.outputs.sha256 }}
@@ -106,18 +106,25 @@ jobs:
           archive="sdk-cache/$SDK_FILE"
           if [ ! -f "$archive" ]; then
             echo "[$(date -u +%FT%TZ)] Downloading $SDK_FILE"
-            curl --fail --no-progress-meter --show-error --location \
-              --connect-timeout 15 --max-time 120 \
-              --speed-limit 102400 --speed-time 20 \
-              --retry 2 --retry-all-errors --retry-delay 1 --retry-max-time 180 \
-              --write-out '\nHTTP %{http_code}; %{size_download} bytes; %{speed_download} bytes/s; %{time_total}s\n' \
-              --output "$archive.part" "$SDK_BASE_URL/$SDK_FILE"
+            aria2c --no-conf --split=4 --max-connection-per-server=4 --min-split-size=8M \
+              --continue=true --auto-file-renaming=false --file-allocation=none \
+              --connect-timeout=15 --timeout=20 --lowest-speed-limit=100K \
+              --max-tries=3 --retry-wait=1 --stop=240 --summary-interval=10 \
+              --dir=sdk-cache --out="$SDK_FILE.part" "$SDK_BASE_URL/$SDK_FILE"
             mv "$archive.part" "$archive"
           else
             echo "[$(date -u +%FT%TZ)] Using cached $SDK_FILE"
           fi
           echo "[$(date -u +%FT%TZ)] Verifying $SDK_FILE"
           printf '%s  %s\n' "$SDK_HASH" "$archive" | sha256sum --check -
+
+      - name: Save verified SDK archive
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 2
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/sdk-cache/${{ steps.sdk.outputs.file }}
+          key: ${{ steps.sdk-cache.outputs.cache-primary-key }}
 
       - name: Unpack OpenWrt SDK
         timeout-minutes: 3
