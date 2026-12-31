@@ -101,16 +101,19 @@ jobs:
           SDK_FILE: ${{ steps.sdk.outputs.file }}
           SDK_HASH: ${{ steps.sdk.outputs.sha256 }}
           SDK_BASE_URL: ${{ steps.sdk.outputs.base_url }}
+          SDK_MIRROR_URL: https://mirror.sjtu.edu.cn/openwrt/releases/24.10.0/targets/rockchip/armv8
         run: |
           mkdir -p sdk-cache
           archive="sdk-cache/$SDK_FILE"
           if [ ! -f "$archive" ]; then
             echo "[$(date -u +%FT%TZ)] Downloading $SDK_FILE"
-            aria2c --no-conf --split=4 --max-connection-per-server=4 --min-split-size=8M \
+            set -- "$SDK_BASE_URL/$SDK_FILE"
+            if [ -n "${SDK_MIRROR_URL:-}" ]; then set -- "$@" "$SDK_MIRROR_URL/$SDK_FILE"; fi
+            aria2c --no-conf --uri-selector=inorder --split=4 --max-connection-per-server=4 --min-split-size=8M \
               --continue=true --auto-file-renaming=false --file-allocation=none \
               --connect-timeout=15 --timeout=20 --lowest-speed-limit=100K \
               --max-tries=3 --retry-wait=1 --stop=240 --summary-interval=10 \
-              --dir=sdk-cache --out="$SDK_FILE.part" "$SDK_BASE_URL/$SDK_FILE"
+              --dir=sdk-cache --out="$SDK_FILE.part" "$@"
             mv "$archive.part" "$archive"
           else
             echo "[$(date -u +%FT%TZ)] Using cached $SDK_FILE"

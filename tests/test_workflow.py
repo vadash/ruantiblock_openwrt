@@ -196,7 +196,7 @@ cp fixture "sdk-cache/$output"
                         self.wfile.write(contents[offset:min(offset + 65536, end + 1)])
                         self.wfile.flush()
                         time.sleep(0.002)
-                except (BrokenPipeError, ConnectionResetError):
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                     pass
 
             def log_message(self, *args):
@@ -222,6 +222,56 @@ cp fixture "sdk-cache/$output"
             server.shutdown()
             server.server_close()
             thread.join()
+
+    @unittest.skipUnless(ARIA2, "aria2c required for network transfer tests")
+    def test_failed_primary_uses_mirror_and_verifies_the_same_archive(self):
+        contents = b"sdk fixture"
+        requests = []
+
+        class Primary(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                requests.append("primary")
+                self.send_response(503)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        class Mirror(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                requests.append("mirror")
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(contents)))
+                self.end_headers()
+                self.wfile.write(contents)
+
+            def log_message(self, *args):
+                pass
+
+        servers = [http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+                   for handler in (Primary, Mirror)]
+        threads = [threading.Thread(target=s.serve_forever, daemon=True) for s in servers]
+        for thread in threads:
+            thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as temp:
+                env = dict(os.environ, SDK_FILE=SDK_NAME,
+                           SDK_HASH=hashlib.sha256(contents).hexdigest(),
+                           SDK_BASE_URL=f"http://127.0.0.1:{servers[0].server_port}",
+                           SDK_MIRROR_URL=f"http://127.0.0.1:{servers[1].server_port}",
+                           NO_PROXY="127.0.0.1")
+                result = self.run_real_client(Path(temp), env)
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                self.assertEqual(requests[0], "primary")
+                self.assertIn("mirror", requests)
+                self.assertEqual((Path(temp) / "sdk-cache" / SDK_NAME).read_bytes(), contents)
+        finally:
+            for server in servers:
+                server.shutdown()
+                server.server_close()
+            for thread in threads:
+                thread.join()
 
     def test_sdk_metadata_parser_handles_binary_marker(self):
         workflow = (ROOT / ".github/workflows/build-packages.yml").read_text()
