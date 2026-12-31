@@ -65,20 +65,71 @@ jobs:
           sudo apt-get install -y coreutils
           install --version | grep -E 'GNU|uutils'
 
-      - name: Download OpenWrt SDK
+      - name: Resolve OpenWrt SDK
+        id: sdk
+        timeout-minutes: 2
         shell: bash
         working-directory: ${{ runner.temp }}
         run: |
           base_url=https://downloads.openwrt.org/releases/24.10.0/targets/rockchip/armv8
-          curl --fail --silent --show-error --location --output sha256sums "$base_url/sha256sums"
+          echo "[$(date -u +%FT%TZ)] Fetching SDK checksums"
+          curl --fail --no-progress-meter --show-error --location \
+            --connect-timeout 15 --max-time 30 \
+            --speed-limit 1024 --speed-time 10 \
+            --retry 2 --retry-all-errors --retry-delay 1 --retry-max-time 60 \
+            --output sha256sums "$base_url/sha256sums"
           sdk_file="$(awk '/openwrt-sdk-.*\.tar\.zst$/ {sub(/^\*/, "", $2); print $2; exit}' sha256sums)"
           test -n "$sdk_file"
           sdk_hash="$(awk -v file="$sdk_file" '$2 == "*" file {print $1}' sha256sums)"
           test -n "$sdk_hash"
-          curl --fail --silent --show-error --location --output "$sdk_file" "$base_url/$sdk_file"
-          printf '%s  %s\n' "$sdk_hash" "$sdk_file" | sha256sum --check -
+          printf 'file=%s\nsha256=%s\nbase_url=%s\n' "$sdk_file" "$sdk_hash" "$base_url" >> "$GITHUB_OUTPUT"
+          echo "[$(date -u +%FT%TZ)] Selected $sdk_file ($sdk_hash)"
+
+      - name: Restore SDK archive cache
+        id: sdk-cache
+        timeout-minutes: 2
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sdk-cache/${{ steps.sdk.outputs.file }}
+          key: openwrt-sdk-${{ runner.os }}-${{ steps.sdk.outputs.sha256 }}
+
+      - name: Download and verify OpenWrt SDK
+        timeout-minutes: 5
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        env:
+          SDK_FILE: ${{ steps.sdk.outputs.file }}
+          SDK_HASH: ${{ steps.sdk.outputs.sha256 }}
+          SDK_BASE_URL: ${{ steps.sdk.outputs.base_url }}
+        run: |
+          mkdir -p sdk-cache
+          archive="sdk-cache/$SDK_FILE"
+          if [ ! -f "$archive" ]; then
+            echo "[$(date -u +%FT%TZ)] Downloading $SDK_FILE"
+            curl --fail --no-progress-meter --show-error --location \
+              --connect-timeout 15 --max-time 120 \
+              --speed-limit 102400 --speed-time 20 \
+              --retry 2 --retry-all-errors --retry-delay 1 --retry-max-time 180 \
+              --write-out '\nHTTP %{http_code}; %{size_download} bytes; %{speed_download} bytes/s; %{time_total}s\n' \
+              --output "$archive.part" "$SDK_BASE_URL/$SDK_FILE"
+            mv "$archive.part" "$archive"
+          else
+            echo "[$(date -u +%FT%TZ)] Using cached $SDK_FILE"
+          fi
+          echo "[$(date -u +%FT%TZ)] Verifying $SDK_FILE"
+          printf '%s  %s\n' "$SDK_HASH" "$archive" | sha256sum --check -
+
+      - name: Unpack OpenWrt SDK
+        timeout-minutes: 3
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        env:
+          SDK_FILE: ${{ steps.sdk.outputs.file }}
+        run: |
+          echo "[$(date -u +%FT%TZ)] Unpacking $SDK_FILE"
           mkdir -p sdk
-          tar --zstd -xf "$sdk_file" -C sdk
+          tar --zstd -xf "sdk-cache/$SDK_FILE" -C sdk
+          echo "[$(date -u +%FT%TZ)] SDK unpacked"
 
       - name: Build packages
         shell: bash
